@@ -8,7 +8,7 @@ body {
     height: 100vh; display: flex; flex-direction: column; overflow: hidden;
 }
 .navbar {
-    background: #0e1118; border-bottom: 2px solid var(--border); padding: 10px 20px;
+    background: #0e1118; border-bottom: 2px solid var(--border); padding: 10px 18px;
     display: flex; justify-content: space-between; align-items: center;
 }
 .nav-left { display: flex; align-items: center; gap: 12px; }
@@ -17,54 +17,50 @@ body {
     padding: 6px 11px; border-radius: 6px; cursor: pointer; font-size: 1rem;
 }
 .tag-red {
-    background: var(--red); color: #fff; font-weight: 900; font-size: 0.75rem;
+    background: var(--red); color: #fff; font-weight: 900; font-size: 0.72rem;
     padding: 4px 8px; border-radius: 4px; letter-spacing: 1px;
 }
 .main-title {
-    font-family: 'Anton', sans-serif; font-size: 1.6rem; letter-spacing: 2px;
-    text-transform: uppercase; color: #fff;
+    font-family: 'Black Ops One', cursive; font-size: 1.55rem; letter-spacing: 2px;
+    text-transform: uppercase; color: #f8fafc; text-shadow: 0 2px 8px rgba(0,0,0,0.8);
 }
-.nav-controls { display: flex; gap: 10px; }
+.nav-controls { display: flex; gap: 8px; }
 select, .btn {
-    font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.78rem;
+    font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.74rem;
     background: var(--card); color: #fff; border: 1px solid var(--border);
-    padding: 8px 14px; border-radius: 6px; cursor: pointer;
+    padding: 8px 11px; border-radius: 6px; cursor: pointer;
 }
 .btn-fight { background: #10b981; color: #04130d; border: none; font-weight: 800; }
 .btn-reset { background: var(--red); color: #fff; border: none; font-weight: 800; }
 
 .layout { display: flex; flex: 1; overflow: hidden; }
 .sidebar {
-    width: 280px; background: var(--panel); border-right: 1px solid var(--border);
+    width: 270px; background: var(--panel); border-right: 1px solid var(--border);
     display: flex; flex-direction: column; padding: 12px; transition: 0.2s;
 }
 .sidebar.collapsed { width: 0; padding: 0; overflow: hidden; border: none; }
 .right-panel {
-    width: 260px; background: var(--panel); border-left: 1px solid var(--border);
+    width: 250px; background: var(--panel); border-left: 1px solid var(--border);
     display: flex; flex-direction: column; padding: 12px;
 }
 .panel-label {
-    font-size: 0.72rem; font-weight: 800; color: var(--gold); letter-spacing: 1.2px;
+    font-size: 0.7rem; font-weight: 800; color: var(--gold); letter-spacing: 1.2px;
     margin-bottom: 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px;
 }
 .roster-scroll { overflow-y: auto; flex: 1; padding-right: 4px; }
-.cat-header { font-size: 0.68rem; font-weight: 700; color: var(--muted); margin: 10px 0 5px; text-transform: uppercase; }
+.cat-header { font-size: 0.66rem; font-weight: 700; color: var(--muted); margin: 10px 0 5px; text-transform: uppercase; }
 .char-list { display: flex; flex-direction: column; gap: 5px; }
 .char-card {
     background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--blue);
-    padding: 8px 10px; border-radius: 6px; text-align: left; cursor: pointer;
+    padding: 7px 10px; border-radius: 6px; text-align: left; cursor: pointer;
     display: flex; justify-content: space-between; align-items: center;
 }
 .char-card.villain { border-left-color: var(--red); }
 .char-card.selected { background: #232b3d; border-color: var(--gold); }
-.c-title { font-weight: 700; font-size: 0.85rem; color: #fff; }
-.c-sub { font-size: 0.65rem; font-weight: 600; color: var(--muted); }
+.c-title { font-weight: 700; font-size: 0.82rem; color: #fff; }
+.c-sub { font-size: 0.62rem; font-weight: 600; color: var(--muted); }
 
-/* Stage & 1v1 Arcade Fighting HUD */
-.stage {
-    flex: 1; position: relative;
-    background: radial-gradient(circle at 50% 40%, #1a2234 0%, #090c12 100%);
-}
+.stage { flex: 1; position: relative; background: #090c12; }
 canvas { width: 100%; height: 100%; cursor: crosshair; image-rendering: pixelated; }
 
 .duel-hud {
@@ -74,7 +70,7 @@ canvas { width: 100%; height: 100%; cursor: crosshair; image-rendering: pixelate
 }
 .p1-hud, .p2-hud { flex: 1; display: flex; align-items: center; gap: 10px; }
 .portrait {
-    width: 46px; height: 46px; border-radius: 6px; font-weight: 900; font-size: 0.9rem;
+    width: 44px; height: 44px; border-radius: 6px; font-weight: 900; font-size: 0.88rem;
     display: flex; align-items: center; justify-content: center; border: 2px solid #fff;
     box-shadow: 0 4px 12px rgba(0,0,0,0.6);
 }
@@ -82,20 +78,27 @@ canvas { width: 100%; height: 100%; cursor: crosshair; image-rendering: pixelate
 .p2-box { background: linear-gradient(135deg, #dc2626, #991b1b); }
 .bar-wrap { flex: 1; }
 .fighter-meta {
-    display: flex; justify-content: space-between; font-weight: 800; font-size: 0.85rem;
-    text-transform: uppercase; margin-bottom: 4px; text-shadow: 1px 1px 3px #000;
+    display: flex; justify-content: space-between; font-weight: 800; font-size: 0.82rem;
+    text-transform: uppercase; margin-bottom: 4px; text-shadow: 1px 1px 4px #000;
 }
 .hp-track {
-    height: 14px; background: rgba(0,0,0,0.75); border: 2px solid #334155;
+    height: 14px; background: rgba(0,0,0,0.8); border: 2px solid #334155;
     border-radius: 3px; overflow: hidden; transform: skewX(-14deg);
 }
 .hp-fill { height: 100%; width: 100%; transition: width 0.15s ease-out; }
 .p1-fill { background: linear-gradient(90deg, #0ea5e9, #38bdf8); }
 .p2-fill { background: linear-gradient(90deg, #f59e0b, #ef4444); float: right; }
-.vs-emblem {
-    font-family: 'Anton', sans-serif; font-size: 1.6rem; color: var(--gold);
-    text-shadow: 0 2px 10px rgba(0,0,0,0.9);
+.vs-emblem { font-family: 'Black Ops One', cursive; font-size: 1.5rem; color: var(--gold); text-shadow: 0 2px 10px #000; }
+
+.ult-banner {
+    position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%) scale(0.9);
+    font-family: 'Black Ops One', cursive; font-size: 1.8rem; letter-spacing: 3px;
+    color: #fff; background: rgba(10, 12, 18, 0.88); border-top: 3px solid var(--gold);
+    border-bottom: 3px solid var(--gold); padding: 10px 32px; text-transform: uppercase;
+    pointer-events: none; opacity: 0; transition: opacity 0.2s, transform 0.2s; z-index: 10;
+    text-shadow: 0 0 15px rgba(245, 176, 65, 0.8);
 }
+.ult-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
 .sandbox-hud {
     position: absolute; top: 12px; left: 12px; background: rgba(14, 17, 24, 0.9);
@@ -105,14 +108,14 @@ canvas { width: 100%; height: 100%; cursor: crosshair; image-rendering: pixelate
 .sandbox-hud strong { color: var(--gold); }
 .stage-hint {
     position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-    background: rgba(14, 17, 24, 0.8); padding: 5px 14px; border-radius: 20px;
+    background: rgba(14, 17, 24, 0.85); padding: 5px 14px; border-radius: 20px;
     font-size: 0.72rem; color: var(--muted); pointer-events: none;
 }
 
 .tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 14px; }
 .item-btn {
     background: var(--card); border: 1px solid var(--border); color: #fff;
-    font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.68rem;
+    font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.66rem;
     padding: 7px 3px; border-radius: 5px; cursor: pointer;
 }
 .log-feed {
