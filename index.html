@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCU Pixel Battle Simulator</title>
+    <style>
+        :root {
+            --bg: #090b10; --panel: #131822; --border: #263042;
+            --red: #e62429; --blue: #00a8ff; --gold: #fbc531;
+            --text: #f5f6fa; --muted: #8c9ba5;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        header {
+            background: linear-gradient(90deg, #1a0505 0%, var(--panel) 50%, #051324 100%);
+            padding: 10px 20px; border-bottom: 2px solid var(--red);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        header h1 { font-size: 1.25rem; letter-spacing: 1px; }
+        header span { color: var(--red); font-weight: 900; }
+        .controls { display: flex; gap: 8px; }
+        select, button {
+            background: #1c2433; color: var(--text); border: 1px solid var(--border);
+            padding: 7px 12px; border-radius: 5px; cursor: pointer; font-weight: 600; font-size: 0.85rem;
+        }
+        button.start { background: #2ecc71; color: #000; border: none; }
+        button.clear { background: var(--red); color: #fff; border: none; }
+        .layout { display: grid; grid-template-columns: 280px 1fr 260px; flex: 1; overflow: hidden; }
+        .sidebar, .right-panel { background: var(--panel); padding: 12px; overflow-y: auto; display: flex; flex-direction: column; }
+        .sidebar { border-right: 1px solid var(--border); }
+        .right-panel { border-left: 1px solid var(--border); }
+        .cat-title { font-size: 0.72rem; text-transform: uppercase; color: var(--gold); margin: 10px 0 5px; border-bottom: 1px solid var(--border); }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+        .char-btn {
+            background: #1a2230; border: 1px solid var(--border); padding: 6px;
+            border-radius: 4px; text-align: left; font-size: 0.76rem; display: flex; flex-direction: column;
+        }
+        .char-btn.selected { border-color: var(--gold); background: #283347; }
+        .tier { font-size: 0.62rem; color: var(--muted); }
+        .arena { position: relative; background: #0d111a; }
+        canvas { width: 100%; height: 100%; cursor: crosshair; image-rendering: pixelated; }
+        .hud {
+            position: absolute; top: 10px; left: 10px; background: rgba(11,14,20,0.85);
+            padding: 6px 12px; border-radius: 5px; font-size: 0.78rem; border: 1px solid var(--border); pointer-events: none;
+        }
+        .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 5px 0 12px; }
+        .tool-btn { font-size: 0.68rem; padding: 5px 2px; text-align: center; }
+        .log {
+            flex: 1; background: #080a0f; border: 1px solid var(--border); border-radius: 5px;
+            padding: 8px; overflow-y: auto; font-family: monospace; font-size: 0.72rem;
+        }
+        .log div { margin-bottom: 4px; border-bottom: 1px solid #141923; padding-bottom: 2px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1><span>MARVEL</span> PIXEL BATTLE SIMULATOR</h1>
+    <div class="controls">
+        <select id="gameMode">
+            <option value="HVV">Mode: Heroes vs Villains</option>
+            <option value="FFA">Mode: Free-For-All</option>
+            <option value="CUSTOM">Mode: Custom Teams (A vs B)</option>
+        </select>
+        <select id="customTeam" style="display:none;">
+            <option value="TEAM_A">Place: Team A (Blue)</option>
+            <option value="TEAM_B">Place: Team B (Red)</option>
+        </select>
+        <button id="startBtn" class="start">▶ START BATTLE</button>
+        <button id="clearBtn" class="clear">✖ CLEAR</button>
+    </div>
+</header>
+
+<div class="layout">
+    <div class="sidebar"><div id="roster"></div></div>
+    <div class="arena">
+        <div class="hud">Selected: <strong id="selName" style="color:var(--gold)">Doctor Doom</strong> | Fighters: <strong id="count">0</strong></div>
+        <canvas id="canvas"></canvas>
+    </div>
+    <div class="right-panel">
+        <label style="font-size:0.75rem; color:var(--muted)">INFINITY STONES</label>
+        <div class="tools">
+            <button class="tool-btn" style="color:#d291ff" onclick="pickItem('STONE','Power Stone')">🟣 Power</button>
+            <button class="tool-btn" style="color:#74b9ff" onclick="pickItem('STONE','Space Stone')">🔵 Space</button>
+            <button class="tool-btn" style="color:#ff7675" onclick="pickItem('STONE','Reality Stone')">🔴 Reality</button>
+            <button class="tool-btn" style="color:#fab1a0" onclick="pickItem('STONE','Soul Stone')">🟠 Soul</button>
+            <button class="tool-btn" style="color:#55efc4" onclick="pickItem('STONE','Time Stone')">🟢 Time</button>
+            <button class="tool-btn" style="color:#ffeaa7" onclick="pickItem('STONE','Mind Stone')">🟡 Mind</button>
+        </div>
+        <label style="font-size:0.75rem; color:var(--muted)">ARENA HAZARDS</label>
+        <div class="tools">
+            <button class="tool-btn" onclick="pickItem('HAZARD','Lava Pit')">🌋 Lava</button>
+            <button class="tool-btn" onclick="pickItem('HAZARD','Chitauri Laser')">⚡ Laser</button>
+            <button class="tool-btn" onclick="pickItem('HAZARD','Quantum Rift')">🌀 Rift</button>
+        </div>
+        <label style="font-size:0.75rem; color:var(--muted)">COMBAT LOG</label>
+        <div class="log" id="log"><div>Ready. Click arena to spawn fighters.</div></div>
+    </div>
+</div>
+
+<script src="characters.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
