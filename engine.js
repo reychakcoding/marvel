@@ -19,22 +19,22 @@ document.getElementById('toggleSidebar').onclick = () => {
 const rosterDiv = document.getElementById('roster');
 [...new Set(CHARACTERS.map(c => c.cat))].forEach(cat => {
     const lbl = document.createElement('div');
-    lbl.className = 'cat-tag'; lbl.textContent = cat;
+    lbl.className = 'cat-header'; lbl.textContent = cat;
     rosterDiv.appendChild(lbl);
-    const grid = document.createElement('div');
-    grid.className = 'char-grid';
+    const list = document.createElement('div');
+    list.className = 'char-list';
     CHARACTERS.filter(c => c.cat === cat).forEach(ch => {
         const card = document.createElement('button');
         card.className = `char-card ${ch.side === 'VILLAIN' ? 'villain' : ''} ${ch.id === 'doom' ? 'selected' : ''}`;
-        card.innerHTML = `<span class="c-name">${ch.name}</span><span class="c-tier">${ch.tier}</span>`;
+        card.innerHTML = `<span class="c-title">${ch.name}</span><span class="c-sub">${ch.tier}</span>`;
         card.onclick = () => {
             document.querySelectorAll('.char-card').forEach(el => el.classList.remove('selected'));
             card.classList.add('selected');
             pickItem('CHAR', ch.id, ch.name);
         };
-        grid.appendChild(card);
+        list.appendChild(card);
     });
-    rosterDiv.appendChild(grid);
+    rosterDiv.appendChild(list);
 });
 
 function pickItem(type, id, name = id) {
@@ -43,10 +43,16 @@ function pickItem(type, id, name = id) {
 }
 
 document.getElementById('gameMode').onchange = e => {
-    document.getElementById('customTeam').style.display = e.target.value === 'CUSTOM' ? 'inline-block' : 'none';
+    const m = e.target.value;
+    document.getElementById('customTeam').style.display = m === 'CUSTOM' ? 'inline-block' : 'none';
+    document.getElementById('duelHud').style.display = m === '1V1' ? 'flex' : 'none';
+    document.getElementById('sandboxHud').style.display = m === '1V1' ? 'none' : 'flex';
+    document.getElementById('stageHint').textContent = m === '1V1'
+        ? '1V1 DUEL MODE: Click Left Side for Player 1, Right Side for Player 2.'
+        : 'SANDBOX MODE: Click anywhere on the arena to deploy units, stones, or hazards.';
 };
 
-function log(text, color = '#e2e8f0') {
+function log(text, color = '#f8fafc') {
     const box = document.getElementById('log');
     const d = document.createElement('div');
     d.style.color = color; d.textContent = text;
@@ -57,38 +63,61 @@ function log(text, color = '#e2e8f0') {
 canvas.onclick = e => {
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    const mode = document.getElementById('gameMode').value;
+
     if (selected.type === 'CHAR') {
         const t = CHARACTERS.find(c => c.id === selected.id);
-        const mode = document.getElementById('gameMode').value;
-        const team = mode === 'CUSTOM' ? document.getElementById('customTeam').value : t.side;
+        let team = mode === 'CUSTOM' ? document.getElementById('customTeam').value : t.side;
+
+        // In 1v1 Mode, replace P1 (left side) or P2 (right side) cleanly
+        if (mode === '1V1') {
+            const isLeft = x < canvas.width / 2;
+            team = isLeft ? 'TEAM_A' : 'TEAM_B';
+            fighters = fighters.filter(f => f.team !== team);
+        }
+
         fighters.push({
             uid: Math.random(), ...t, maxHp: t.hp, curHp: t.hp, x, y,
-            alt: (t.move === 'FLY' || t.move === 'GLIDE') ? 22 : 0,
-            dir: 1, phase: Math.random() * 6, lungeX: 0, lungeY: 0, cd: 0, jumpCd: 0, team, stones: []
+            alt: (t.move === 'FLOAT' || t.move === 'JET' || t.move === 'GLIDE') ? 18 : 0,
+            dir: x < canvas.width / 2 ? 1 : -1, phase: Math.random() * 6, lungeX: 0, lungeY: 0, cd: 0, jumpCd: 0, team, stones: []
         });
         document.getElementById('count').textContent = fighters.length;
+        updateDuelHud();
     } else if (selected.type === 'STONE') {
         stones.push({ name: selected.id, x, y, color: STONES[selected.id].color });
-        log(`[STONE] ${selected.id} deployed.`, '#f59e0b');
+        log(`Dropped ${selected.id}`, '#f5b041');
     } else {
         hazards.push({ type: selected.id, x, y, r: 56, tick: 0 });
-        log(`[HAZARD] ${selected.id} active.`, '#ff7f50');
+        log(`Activated ${selected.id}`, '#ff7f50');
     }
 };
 
 document.getElementById('startBtn').onclick = e => {
     running = !running;
-    e.target.textContent = running ? '⏸ HALT' : '▶ ENGAGE';
+    e.target.textContent = running ? 'PAUSE' : 'FIGHT';
     e.target.style.background = running ? '#f59e0b' : '#10b981';
 };
 
 document.getElementById('clearBtn').onclick = () => {
     fighters = []; stones = []; hazards = []; vfx = []; floaters = []; running = false;
     const b = document.getElementById('startBtn');
-    b.textContent = '▶ ENGAGE'; b.style.background = '#10b981';
+    b.textContent = 'FIGHT'; b.style.background = '#10b981';
     document.getElementById('count').textContent = '0';
-    log('[SYS] Arena purged.');
+    updateDuelHud();
+    log('Arena cleared.');
 };
+
+function updateDuelHud() {
+    const p1 = fighters.find(f => f.team === 'TEAM_A');
+    const p2 = fighters.find(f => f.team === 'TEAM_B');
+    document.getElementById('p1Name').textContent = p1 ? p1.name : 'SELECT P1 (LEFT)';
+    document.getElementById('p1HpText').textContent = p1 ? `${Math.max(0, Math.round(p1.curHp))} HP` : '---';
+    document.getElementById('p1HpFill').style.width = p1 ? `${Math.max(0, (p1.curHp / p1.maxHp) * 100)}%` : '0%';
+
+    document.getElementById('p2Name').textContent = p2 ? p2.name : 'SELECT P2 (RIGHT)';
+    document.getElementById('p2HpText').textContent = p2 ? `${Math.max(0, Math.round(p2.curHp))} HP` : '---';
+    document.getElementById('p2HpFill').style.width = p2 ? `${Math.max(0, (p2.curHp / p2.maxHp) * 100)}%` : '0%';
+}
 
 function addDamage(x, y, dmg, color = '#fff') {
     floaters.push({ x: x + (Math.random() * 14 - 7), y, text: Math.round(dmg), color, life: 26 });
@@ -96,6 +125,7 @@ function addDamage(x, y, dmg, color = '#fff') {
 function update() {
     if (!running) return;
     const mode = document.getElementById('gameMode').value;
+
     hazards.forEach(h => {
         h.tick++;
         fighters.forEach(f => {
@@ -115,14 +145,14 @@ function update() {
 
         for (let i = stones.length - 1; i >= 0; i--) {
             const s = stones[i];
-            if (Math.hypot(f.x - s.x, f.y - s.y) < 34 && !f.stones.includes(s.name)) {
+            if (Math.hypot(f.x - s.x, f.y - s.y) < 36 && !f.stones.includes(s.name)) {
                 f.stones.push(s.name);
                 const cfg = STONES[s.name];
                 if (cfg.hp) { f.maxHp += cfg.hp; f.curHp += cfg.hp; }
                 if (cfg.dmg) f.dmg *= cfg.dmg;
                 if (cfg.spd) f.speed *= cfg.spd;
                 if (cfg.rng) f.range += cfg.rng;
-                log(`[CLAIM] ${f.name} acquired ${s.name}`, '#f59e0b');
+                log(`${f.name} claimed ${s.name}!`, '#f5b041');
                 stones.splice(i, 1);
             }
         }
@@ -141,7 +171,7 @@ function update() {
         if (best > f.range) {
             const a = Math.atan2(target.y - f.y, target.x - f.x);
             f.x += Math.cos(a) * f.speed; f.y += Math.sin(a) * f.speed; f.phase += 0.18;
-            if (f.move === 'FLY' || f.move === 'GLIDE') f.alt = 22 + Math.sin(f.phase * 0.5) * 4;
+            if (['FLOAT', 'JET', 'GLIDE'].includes(f.move)) f.alt = 18 + Math.sin(f.phase * 0.5) * 3;
             else if (f.move === 'ACROBAT') {
                 if (f.jumpCd > 0) f.jumpCd--;
                 if (f.alt <= 0 && f.jumpCd === 0 && best > 140) { f.velZ = 6.5; f.jumpCd = 55; }
@@ -154,10 +184,13 @@ function update() {
         if (f.cd > 0) f.cd--;
     });
 
+    if (mode === '1V1') updateDuelHud();
+
     for (let i = fighters.length - 1; i >= 0; i--) {
         if (fighters[i].curHp <= 0) {
-            log(`[KIA] ${fighters[i].name} neutralized.`, '#e62429');
+            log(`${fighters[i].name} defeated!`, '#e62429');
             fighters.splice(i, 1); document.getElementById('count').textContent = fighters.length;
+            if (mode === '1V1') updateDuelHud();
         }
     }
 }
@@ -208,18 +241,30 @@ function executeAttack(atk, def, mode) {
 function loop() {
     update();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const is1v1 = document.getElementById('gameMode').value === '1V1';
+
+    // Subtle center divider line in 1v1 Duel Mode
+    if (is1v1) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath(); ctx.moveTo(canvas.width / 2, 70); ctx.lineTo(canvas.width / 2, canvas.height - 40); ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
     hazards.forEach(h => {
         ctx.fillStyle = h.type === 'Lava Pit' ? 'rgba(230,36,41,0.28)' : (h.type === 'Chitauri Laser' ? 'rgba(0,168,255,0.25)' : 'rgba(155,89,182,0.3)');
         ctx.beginPath(); ctx.ellipse(h.x, h.y, h.r, h.r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.font = '700 9px "JetBrains Mono"'; ctx.textAlign = 'center'; ctx.fillText(h.type.toUpperCase(), h.x, h.y + 3);
+        ctx.fillStyle = '#fff'; ctx.font = '700 9px "Montserrat"'; ctx.textAlign = 'center'; ctx.fillText(h.type.toUpperCase(), h.x, h.y + 3);
     });
     stones.forEach(s => {
         const fy = s.y + Math.sin(Date.now() / 220) * 3;
         ctx.fillStyle = s.color; ctx.fillRect(s.x - 5, fy - 5, 10, 10);
-        ctx.fillStyle = '#fff'; ctx.font = '700 9px "JetBrains Mono"'; ctx.textAlign = 'center'; ctx.fillText(s.name.replace(' Stone', '').toUpperCase(), s.x, fy - 9);
+        ctx.fillStyle = '#fff'; ctx.font = '700 9px "Montserrat"'; ctx.textAlign = 'center'; ctx.fillText(s.name.replace(' Stone', '').toUpperCase(), s.x, fy - 9);
     });
-    [...fighters].sort((a, b) => a.y - b.y).forEach(f => drawPixelSprite(ctx, f, running));
+
+    [...fighters].sort((a, b) => a.y - b.y).forEach(f => drawPixelSprite(ctx, f, running, is1v1));
+
     for (let i = vfx.length - 1; i >= 0; i--) {
         const v = vfx[i]; ctx.save(); ctx.globalAlpha = v.life / 12;
         if (v.type === 'SLASH') { ctx.strokeStyle = v.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(v.x, v.y, v.r, v.dir === 1 ? -1 : 2.1, v.dir === 1 ? 1 : 4.2); ctx.stroke(); }
@@ -230,8 +275,8 @@ function loop() {
         ctx.restore(); v.life--; if (v.life <= 0) vfx.splice(i, 1);
     }
     for (let i = floaters.length - 1; i >= 0; i--) {
-        const fl = floaters[i]; ctx.fillStyle = fl.color; ctx.globalAlpha = fl.life / 26; ctx.font = '700 11px "JetBrains Mono"'; ctx.textAlign = 'center';
-        ctx.fillText(fl.text === 0 ? 'EVADE' : `-${fl.text}`, fl.x, fl.y); ctx.globalAlpha = 1; fl.y -= 0.7; fl.life--; if (fl.life <= 0) floaters.splice(i, 1);
+        const fl = floaters[i]; ctx.fillStyle = fl.color; ctx.globalAlpha = fl.life / 26; ctx.font = '800 12px "Montserrat"'; ctx.textAlign = 'center';
+        ctx.fillText(fl.text === 0 ? 'DODGE' : `-${fl.text}`, fl.x, fl.y); ctx.globalAlpha = 1; fl.y -= 0.7; fl.life--; if (fl.life <= 0) floaters.splice(i, 1);
     }
     requestAnimationFrame(loop);
 }
