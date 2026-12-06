@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WORLDS AT WAR // MARVEL BATTLE SIMULATOR</title>
+    <title>MARVEL: WORLDS AT WAR</title>
     <link rel="preconnect" href="https://googleapis.com">
     <link rel="preconnect" href="https://gstatic.com" crossorigin>
     <link href="https://googleapis.com" rel="stylesheet">
@@ -17,6 +17,12 @@
             <h1 class="main-title">WORLDS AT WAR</h1>
         </div>
         <div class="nav-controls">
+            <select id="stageSelect">
+                <option value="TOWER">STAGE: AVENGERS TOWER</option>
+                <option value="TITAN">STAGE: PLANET TITAN</option>
+                <option value="SOKOVIA">STAGE: SOKOVIA CRATER</option>
+                <option value="HELICARRIER">STAGE: HELICARRIER DECK</option>
+            </select>
             <select id="gameMode">
                 <option value="1V1">1V1 ARCADE DUEL</option>
                 <option value="HVV">HEROES VS VILLAINS</option>
@@ -39,13 +45,12 @@
         </aside>
 
         <main class="stage">
-            <!-- 1v1 Fighting Game HUD (Inspired by your reference) -->
             <div id="duelHud" class="duel-hud">
                 <div class="p1-hud">
-                    <div class="portrait p1-box" id="p1Badge">P1</div>
+                    <div class="portrait p1-box">P1</div>
                     <div class="bar-wrap">
                         <div class="fighter-meta">
-                            <span id="p1Name">SELECT P1</span>
+                            <span id="p1Name">SELECT P1 (LEFT)</span>
                             <span id="p1HpText">---</span>
                         </div>
                         <div class="hp-track"><div id="p1HpFill" class="hp-fill p1-fill"></div></div>
@@ -56,11 +61,11 @@
                     <div class="bar-wrap">
                         <div class="fighter-meta right">
                             <span id="p2HpText">---</span>
-                            <span id="p2Name">SELECT P2</span>
+                            <span id="p2Name">SELECT P2 (RIGHT)</span>
                         </div>
                         <div class="hp-track"><div id="p2HpFill" class="hp-fill p2-fill"></div></div>
                     </div>
-                    <div class="portrait p2-box" id="p2Badge">P2</div>
+                    <div class="portrait p2-box">P2</div>
                 </div>
             </div>
 
@@ -69,8 +74,11 @@
                 <span>FIGHTERS: <strong id="count">0</strong></span>
             </div>
 
+            <!-- Ultimate Move Callout Banner -->
+            <div id="ultBanner" class="ult-banner"></div>
+
             <canvas id="canvas"></canvas>
-            <div id="stageHint" class="stage-hint">1V1 DUEL MODE: Click Left Side to spawn Player 1, Right Side to spawn Player 2.</div>
+            <div id="stageHint" class="stage-hint">1V1 DUEL MODE: Click Left Side for Player 1, Right Side for Player 2.</div>
         </main>
 
         <aside class="right-panel">
