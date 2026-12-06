@@ -60,6 +60,12 @@ function log(text, color = '#f8fafc') {
     if (box.children.length > 50) box.removeChild(box.firstChild);
 }
 
+function triggerUltBanner(text) {
+    const b = document.getElementById('ultBanner');
+    b.textContent = text;
+    b.classList.add('show');
+    setTimeout(() => b.classList.remove('show'), 1800);
+}
 canvas.onclick = e => {
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left, y = e.clientY - rect.top;
@@ -69,7 +75,6 @@ canvas.onclick = e => {
         const t = CHARACTERS.find(c => c.id === selected.id);
         let team = mode === 'CUSTOM' ? document.getElementById('customTeam').value : t.side;
 
-        // In 1v1 Mode, replace P1 (left side) or P2 (right side) cleanly
         if (mode === '1V1') {
             const isLeft = x < canvas.width / 2;
             team = isLeft ? 'TEAM_A' : 'TEAM_B';
@@ -79,7 +84,8 @@ canvas.onclick = e => {
         fighters.push({
             uid: Math.random(), ...t, maxHp: t.hp, curHp: t.hp, x, y,
             alt: (t.move === 'FLOAT' || t.move === 'JET' || t.move === 'GLIDE') ? 18 : 0,
-            dir: x < canvas.width / 2 ? 1 : -1, phase: Math.random() * 6, lungeX: 0, lungeY: 0, cd: 0, jumpCd: 0, team, stones: []
+            dir: x < canvas.width / 2 ? 1 : -1, phase: Math.random() * 6, lungeX: 0, lungeY: 0,
+            cd: 0, jumpCd: 0, team, stones: [], ultUsed: false, ultActive: false
         });
         document.getElementById('count').textContent = fighters.length;
         updateDuelHud();
@@ -143,6 +149,15 @@ function update() {
         if (['wolverine', 'deadpool'].includes(f.id)) f.curHp = Math.min(f.maxHp, f.curHp + 1.5);
         if (f.stones.includes('Time Stone')) f.curHp = Math.min(f.maxHp, f.curHp + 3.0);
 
+        if (!f.ultUsed && f.curHp < f.maxHp * 0.35) {
+            f.ultUsed = true; f.ultActive = true;
+            f.dmg *= 1.45; f.speed *= 1.25;
+            f.curHp = Math.min(f.maxHp, f.curHp + f.maxHp * 0.18);
+            triggerUltBanner(`${f.name}: ULTIMATE AWAKENED!`);
+            log(`⚡ ${f.name} unleashed their ULTIMATE!`, '#f5b041');
+            vfx.push({ type: 'RING', x: f.x, y: f.y, color: f.pal.e, maxR: 130, life: 18 });
+        }
+
         for (let i = stones.length - 1; i >= 0; i--) {
             const s = stones[i];
             if (Math.hypot(f.x - s.x, f.y - s.y) < 36 && !f.stones.includes(s.name)) {
@@ -194,7 +209,6 @@ function update() {
         }
     }
 }
-
 function executeAttack(atk, def, mode) {
     if (['spidey_mcu', 'spidey_raimi', 'spidey_tasm', 'daredevil', 'widow'].includes(def.id) && Math.random() < 0.22) {
         addDamage(def.x, def.y - 35, 0, '#94a3b8'); return;
@@ -226,7 +240,8 @@ function executeAttack(atk, def, mode) {
     }
 
     if (atk.id === 'venom' || atk.stones.includes('Soul Stone')) atk.curHp = Math.min(atk.maxHp, atk.curHp + dmg * 0.25);
-    if (['SYPHON', 'LIGHTNING', 'HEX', 'CLEAVE', 'SLAM', 'BOMB'].includes(atk.atk)) {
+    const aoeTypes = ['SYPHON', 'LIGHTNING', 'HEX', 'CLEAVE', 'SLAM', 'BOMB'];
+    if (aoeTypes.includes(atk.atk)) {
         const aoe = ['SYPHON', 'LIGHTNING', 'HEX'].includes(atk.atk) ? 140 : 85;
         fighters.forEach(n => {
             if (n.uid !== def.uid && n.uid !== atk.uid && n.curHp > 0 && (mode === 'FFA' || n.team !== atk.team) && Math.hypot(n.x - def.x, n.y - def.y) < aoe) {
@@ -240,21 +255,21 @@ function executeAttack(atk, def, mode) {
 
 function loop() {
     update();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const is1v1 = document.getElementById('gameMode').value === '1V1';
+    const stageId = document.getElementById('stageSelect').value;
+    drawStageBackdrop(ctx, canvas.width, canvas.height, stageId);
 
-    // Subtle center divider line in 1v1 Duel Mode
+    const is1v1 = document.getElementById('gameMode').value === '1V1';
     if (is1v1) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
         ctx.setLineDash([6, 6]);
         ctx.beginPath(); ctx.moveTo(canvas.width / 2, 70); ctx.lineTo(canvas.width / 2, canvas.height - 40); ctx.stroke();
         ctx.setLineDash([]);
     }
 
     hazards.forEach(h => {
-        ctx.fillStyle = h.type === 'Lava Pit' ? 'rgba(230,36,41,0.28)' : (h.type === 'Chitauri Laser' ? 'rgba(0,168,255,0.25)' : 'rgba(155,89,182,0.3)');
+        ctx.fillStyle = h.type === 'Lava Pit' ? 'rgba(230,36,41,0.32)' : (h.type === 'Chitauri Laser' ? 'rgba(0,168,255,0.28)' : 'rgba(155,89,182,0.32)');
         ctx.beginPath(); ctx.ellipse(h.x, h.y, h.r, h.r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.stroke();
         ctx.fillStyle = '#fff'; ctx.font = '700 9px "Montserrat"'; ctx.textAlign = 'center'; ctx.fillText(h.type.toUpperCase(), h.x, h.y + 3);
     });
     stones.forEach(s => {
