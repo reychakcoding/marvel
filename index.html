@@ -10,18 +10,18 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <header class="navbar">
-        <div class="nav-left">
-            <button id="toggleSidebar" class="nav-icon" title="Toggle Roster">☰</button>
-            <span class="tag-red">MARVEL</span>
-            <h1 class="main-title">WORLDS AT WAR</h1>
+    <header class="topbar">
+        <div class="brand">
+            <button id="toggleSidebar" class="menu-btn" title="Roster">☰</button>
+            <div class="logo-block">MARVEL</div>
+            <span class="game-title">WORLDS AT WAR</span>
         </div>
-        <div class="nav-controls">
+        <div class="toolbar">
             <select id="stageSelect">
-                <option value="TOWER">STAGE: AVENGERS TOWER</option>
-                <option value="TITAN">STAGE: PLANET TITAN</option>
-                <option value="SOKOVIA">STAGE: SOKOVIA CRATER</option>
-                <option value="HELICARRIER">STAGE: HELICARRIER DECK</option>
+                <option value="TOWER">AVENGERS TOWER</option>
+                <option value="TITAN">PLANET TITAN</option>
+                <option value="SOKOVIA">SOKOVIA CRATER</option>
+                <option value="HELICARRIER">HELICARRIER DECK</option>
             </select>
             <select id="gameMode">
                 <option value="1V1">1V1 ARCADE DUEL</option>
@@ -30,77 +30,78 @@
                 <option value="CUSTOM">CUSTOM TEAMS</option>
             </select>
             <select id="customTeam" style="display:none;">
-                <option value="TEAM_A">TEAM BLUE</option>
-                <option value="TEAM_B">TEAM RED</option>
+                <option value="TEAM_A">TEAM 1 (BLUE)</option>
+                <option value="TEAM_B">TEAM 2 (RED)</option>
             </select>
-            <button id="startBtn" class="btn btn-fight">FIGHT</button>
-            <button id="clearBtn" class="btn btn-reset">RESET</button>
+            <button id="startBtn" class="action-btn play">FIGHT</button>
+            <button id="clearBtn" class="action-btn reset">RESET</button>
         </div>
     </header>
 
-    <div class="layout">
-        <aside id="sidebar" class="sidebar">
-            <div class="panel-label">SELECT FIGHTER</div>
+    <div class="main">
+        <aside id="sidebar" class="drawer left">
+            <div class="sec-title">FIGHTER ROSTER</div>
             <div id="roster" class="roster-scroll"></div>
         </aside>
 
-        <main class="stage">
-            <div id="duelHud" class="duel-hud">
-                <div class="p1-hud">
-                    <div class="portrait p1-box">P1</div>
-                    <div class="bar-wrap">
-                        <div class="fighter-meta">
-                            <span id="p1Name">SELECT P1 (LEFT)</span>
-                            <span id="p1HpText">---</span>
+        <section class="arena">
+            <!-- Fighting Game Top HUD -->
+            <div id="duelHud" class="fight-hud">
+                <div class="hud-side">
+                    <div class="p-tag p1">P1</div>
+                    <div class="hp-col">
+                        <div class="hp-labels">
+                            <span id="p1Name">SELECT P1 (CLICK LEFT)</span>
+                            <span id="p1HpText">0</span>
                         </div>
-                        <div class="hp-track"><div id="p1HpFill" class="hp-fill p1-fill"></div></div>
+                        <div class="bar-frame p1-frame"><div id="p1HpFill" class="bar-fill p1-fill"></div></div>
                     </div>
                 </div>
-                <div class="vs-emblem">VS</div>
-                <div class="p2-hud">
-                    <div class="bar-wrap">
-                        <div class="fighter-meta right">
-                            <span id="p2HpText">---</span>
-                            <span id="p2Name">SELECT P2 (RIGHT)</span>
+
+                <div class="timer-box">∞</div>
+
+                <div class="hud-side">
+                    <div class="hp-col">
+                        <div class="hp-labels">
+                            <span id="p2HpText">0</span>
+                            <span id="p2Name">SELECT P2 (CLICK RIGHT)</span>
                         </div>
-                        <div class="hp-track"><div id="p2HpFill" class="hp-fill p2-fill"></div></div>
+                        <div class="bar-frame p2-frame"><div id="p2HpFill" class="bar-fill p2-fill"></div></div>
                     </div>
-                    <div class="portrait p2-box">P2</div>
+                    <div class="p-tag p2">P2</div>
                 </div>
             </div>
 
-            <div id="sandboxHud" class="sandbox-hud" style="display:none;">
-                <span>SELECTED: <strong id="selName">Doctor Doom</strong></span>
-                <span>FIGHTERS: <strong id="count">0</strong></span>
+            <div id="sandboxHud" class="sandbox-bar" style="display:none;">
+                <span>ACTIVE SELECTION: <strong id="selName">Doctor Doom</strong></span>
+                <span>DEPLOYED: <strong id="count">0</strong></span>
             </div>
 
-            <!-- Ultimate Move Callout Banner -->
-            <div id="ultBanner" class="ult-banner"></div>
-
+            <div id="ultBanner" class="ult-callout"></div>
             <canvas id="canvas"></canvas>
-            <div id="stageHint" class="stage-hint">1V1 DUEL MODE: Click Left Side for Player 1, Right Side for Player 2.</div>
-        </main>
+            <div id="stageHint" class="bottom-hint">1V1 MODE — Click left half of stage for P1, right half for P2</div>
+        </section>
 
-        <aside class="right-panel">
-            <div class="panel-label">INFINITY STONES</div>
-            <div class="tool-grid">
-                <button class="item-btn" style="border-bottom:3px solid #9b59b6" onclick="pickItem('STONE','Power Stone')">POWER</button>
-                <button class="item-btn" style="border-bottom:3px solid #3498db" onclick="pickItem('STONE','Space Stone')">SPACE</button>
-                <button class="item-btn" style="border-bottom:3px solid #e74c3c" onclick="pickItem('STONE','Reality Stone')">REALITY</button>
-                <button class="item-btn" style="border-bottom:3px solid #e67e22" onclick="pickItem('STONE','Soul Stone')">SOUL</button>
-                <button class="item-btn" style="border-bottom:3px solid #2ecc71" onclick="pickItem('STONE','Time Stone')">TIME</button>
-                <button class="item-btn" style="border-bottom:3px solid #f1c40f" onclick="pickItem('STONE','Mind Stone')">MIND</button>
+        <aside class="drawer right">
+            <div class="sec-title">INFINITY STONES</div>
+            <div class="item-grid">
+                <button class="chip" style="border-left:3px solid #a855f7" onclick="pickItem('STONE','Power Stone')">POWER</button>
+                <button class="chip" style="border-left:3px solid #3b82f6" onclick="pickItem('STONE','Space Stone')">SPACE</button>
+                <button class="chip" style="border-left:3px solid #ef4444" onclick="pickItem('STONE','Reality Stone')">REALITY</button>
+                <button class="chip" style="border-left:3px solid #f97316" onclick="pickItem('STONE','Soul Stone')">SOUL</button>
+                <button class="chip" style="border-left:3px solid #22c55e" onclick="pickItem('STONE','Time Stone')">TIME</button>
+                <button class="chip" style="border-left:3px solid #eab308" onclick="pickItem('STONE','Mind Stone')">MIND</button>
             </div>
 
-            <div class="panel-label">ARENA HAZARDS</div>
-            <div class="tool-grid">
-                <button class="item-btn" onclick="pickItem('HAZARD','Lava Pit')">LAVA</button>
-                <button class="item-btn" onclick="pickItem('HAZARD','Chitauri Laser')">LASER</button>
-                <button class="item-btn" onclick="pickItem('HAZARD','Quantum Rift')">RIFT</button>
+            <div class="sec-title">STAGE HAZARDS</div>
+            <div class="item-grid">
+                <button class="chip" onclick="pickItem('HAZARD','Lava Pit')">LAVA</button>
+                <button class="chip" onclick="pickItem('HAZARD','Chitauri Laser')">LASER</button>
+                <button class="chip" onclick="pickItem('HAZARD','Quantum Rift')">RIFT</button>
             </div>
 
-            <div class="panel-label">COMBAT LOG</div>
-            <div id="log" class="log-feed"><div>Select a fighter and click the arena.</div></div>
+            <div class="sec-title">MATCH FEED</div>
+            <div id="log" class="feed-box"><div>Ready. Select a character to deploy.</div></div>
         </aside>
     </div>
 
