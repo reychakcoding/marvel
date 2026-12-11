@@ -47,3 +47,38 @@ const STONES = {
     'Time Stone': { color: '#2ecc71', regen: 3.0 },
     'Mind Stone': { color: '#f1c40f', dmg: 1.4 }
 };
+
+const SIGNATURES = {
+    doom: { name: "Infernal Siphon", description: "Drains life from nearby enemies and turns their strength into Doom's own.", kind: 'siphon', power: 1.55, radius: 130 },
+    odinthor: { name: "All-Father's Storm", description: "Calls down a wide lightning strike that punishes clustered foes.", kind: 'nova', power: 1.9, radius: 125 },
+    wanda: { name: "Chaos Rupture", description: "Unleashes a reality-warping blast with devastating reach.", kind: 'nova', power: 1.7, radius: 150 },
+    thanos: { name: "Titan's Cleave", description: "Surges forward with a crushing, armor-breaking blade strike.", kind: 'dash', power: 2.15, radius: 80 },
+    sentry: { name: "Solar Flare", description: "Fires a focused burst of stellar energy through the arena.", kind: 'beam', power: 2.05, radius: 95 },
+    thor: { name: "Mjolnir's Judgment", description: "Marks the target with a thunderbolt and shocks nearby enemies.", kind: 'nova', power: 1.8, radius: 100 },
+    hulk: { name: "Gamma Groundbreaker", description: "Leaps into a ground slam that catches everyone close by.", kind: 'nova', power: 1.9, radius: 120 },
+    captmarvel: { name: "Binary Comet", description: "Rocket-charges the target in a blazing, high-impact dive.", kind: 'dash', power: 2.0, radius: 75 },
+    ultron: { name: "Drone Swarm", description: "Unleashes a volley of tracking blasts across a broad area.", kind: 'volley', power: 1.6, radius: 145 },
+    strange: { name: "Crimson Bands", description: "Binds the target in mystic energy, leaving them open to follow-up hits.", kind: 'snare', power: 1.45, radius: 80 },
+    magneto: { name: "Magnetic Singularity", description: "Crushes nearby foes in a magnetic field and disrupts their movement.", kind: 'nova', power: 1.8, radius: 115 },
+    ironman: { name: "Unibeam", description: "Channels the arc reactor into a piercing, high-damage beam.", kind: 'beam', power: 2.1, radius: 70 },
+    cap: { name: "Vibranium Ricochet", description: "Hurls the shield in a bouncing strike that hits nearby enemies.", kind: 'volley', power: 1.65, radius: 100 },
+    wolverine: { name: "Berserker Rush", description: "Rakes through the target at close range and heals from the frenzy.", kind: 'siphon', power: 1.7, radius: 65 },
+    cyclops: { name: "Optic Barrage", description: "Fires a rapid sequence of concussive optic blasts.", kind: 'volley', power: 1.75, radius: 90 },
+    storm: { name: "Eye of the Storm", description: "Creates a sweeping cyclone of lightning around the target.", kind: 'nova', power: 1.7, radius: 145 },
+    colossus: { name: "Fastball Special", description: "Charges in with an unstoppable steel-plated impact.", kind: 'dash', power: 2.0, radius: 85 },
+    spidey_mcu: { name: "Iron Spider Pin", description: "Snags the target in a web strike and slips to a safer angle.", kind: 'snare', power: 1.45, radius: 85 },
+    spidey_raimi: { name: "Web Yoyo", description: "Pulls the target off balance with a web-assisted strike.", kind: 'snare', power: 1.55, radius: 75 },
+    spidey_tasm: { name: "Ricochet Web", description: "Flips past the target while webbing foes caught in the arc.", kind: 'dash', power: 1.7, radius: 105 },
+    venom: { name: "Symbiote Maul", description: "Tears into nearby enemies and feeds the symbiote's hunger.", kind: 'siphon', power: 1.8, radius: 90 },
+    goblin: { name: "Pumpkin Bomb Run", description: "Swoops through the fight and detonates a wide explosive burst.", kind: 'nova', power: 1.75, radius: 120 },
+    deadpool: { name: "Maximum Effort", description: "Unleashes a frantic close-range flurry backed by rapid healing.", kind: 'siphon', power: 1.7, radius: 75 },
+    blackpanther: { name: "Bast's Pounce", description: "Pounces through the target with a fast, precise claw strike.", kind: 'dash', power: 1.8, radius: 65 },
+    daredevil: { name: "Radar Sweep", description: "Reads every movement and counters with a sweeping strike.", kind: 'guard', power: 1.7, radius: 95 },
+    punisher: { name: "War Zone", description: "Unloads a focused burst into the target and anyone behind them.", kind: 'volley', power: 1.85, radius: 110 },
+    widow: { name: "Widow's Bite", description: "Stuns the target with an electrified strike before darting away.", kind: 'snare', power: 1.6, radius: 75 },
+    hawkeye: { name: "Trick Arrow: Blast", description: "Detonates an explosive arrow among enemies at range.", kind: 'nova', power: 1.8, radius: 125 }
+};
+
+CHARACTERS.forEach(character => {
+    character.special = SIGNATURES[character.id];
+});

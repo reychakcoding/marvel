@@ -3,6 +3,7 @@ const ctx = canvas.getContext('2d');
 let fighters = [], stones = [], hazards = [], vfx = [], floaters = [];
 let running = false;
 let selected = { type: 'CHAR', id: 'doom', name: 'Doctor Doom' };
+let selectedCharacterId = 'doom';
 
 function resize() {
     canvas.width = canvas.parentElement.clientWidth;
@@ -15,6 +16,9 @@ document.getElementById('toggleSidebar').onclick = () => {
     document.getElementById('sidebar').classList.toggle('collapsed');
     setTimeout(resize, 210);
 };
+if (window.matchMedia('(max-width: 580px)').matches) {
+    document.getElementById('sidebar').classList.add('collapsed');
+}
 
 const rosterDiv = document.getElementById('roster');
 [...new Set(CHARACTERS.map(c => c.cat))].forEach(cat => {
@@ -25,12 +29,16 @@ const rosterDiv = document.getElementById('roster');
     list.className = 'char-list';
     CHARACTERS.filter(c => c.cat === cat).forEach(ch => {
         const card = document.createElement('button');
-        card.className = `char-card ${ch.side === 'VILLAIN' ? 'villain' : ''} ${ch.id === 'doom' ? 'selected' : ''}`;
-        card.innerHTML = `<span class="c-title">${ch.name}</span><span class="c-sub">${ch.tier}</span>`;
+        card.className = `char-card ${ch.side === 'VILLAIN' ? 'villain' : ''} ${ch.id === selectedCharacterId ? 'selected' : ''}`;
+        card.innerHTML = `<span class="c-copy"><span class="c-title">${ch.name}</span><span class="c-sub">${ch.special.name}</span></span><span class="c-side">${ch.side}</span>`;
         card.onclick = () => {
             document.querySelectorAll('.char-card').forEach(el => el.classList.remove('selected'));
             card.classList.add('selected');
             pickItem('CHAR', ch.id, ch.name);
+            if (window.matchMedia('(max-width: 580px)').matches) {
+                document.getElementById('sidebar').classList.add('collapsed');
+                setTimeout(resize, 210);
+            }
         };
         list.appendChild(card);
     });
@@ -39,17 +47,43 @@ const rosterDiv = document.getElementById('roster');
 
 function pickItem(type, id, name = id) {
     selected = { type, id, name };
-    document.getElementById('selName').textContent = name;
+    if (type === 'CHAR') {
+        selectedCharacterId = id;
+        updateProfile(CHARACTERS.find(c => c.id === id));
+        document.querySelectorAll('.char-card').forEach(card => {
+            card.classList.toggle('selected', card.querySelector('.c-title').textContent === name);
+        });
+    } else {
+        document.getElementById('selName').textContent = name;
+    }
 }
+
+function updateProfile(character) {
+    if (!character) return;
+    document.getElementById('profileName').textContent = character.name.toUpperCase();
+    document.getElementById('profileRole').textContent = `${character.side} · ${character.tier.toUpperCase()}`;
+    document.getElementById('profilePower').textContent = character.special.name;
+    document.getElementById('profileDescription').textContent = character.special.description;
+    document.getElementById('statHp').style.width = `${Math.max(8, Math.min(100, character.hp / 55))}%`;
+    document.getElementById('statDamage').style.width = `${Math.max(8, Math.min(100, character.dmg / 2.8))}%`;
+    document.getElementById('statSpeed').style.width = `${Math.max(8, Math.min(100, character.speed * 24))}%`;
+    document.getElementById('selName').textContent = character.name;
+}
+
+updateProfile(CHARACTERS.find(c => c.id === selectedCharacterId));
 
 document.getElementById('gameMode').onchange = e => {
     const m = e.target.value;
     document.getElementById('customTeam').style.display = m === 'CUSTOM' ? 'inline-block' : 'none';
     document.getElementById('duelHud').style.display = m === '1V1' ? 'flex' : 'none';
     document.getElementById('sandboxHud').style.display = m === '1V1' ? 'none' : 'flex';
+    document.getElementById('arenaMode').textContent = e.target.options[e.target.selectedIndex].text;
     document.getElementById('stageHint').textContent = m === '1V1'
-        ? '1V1 DUEL MODE: Click Left Side for Player 1, Right Side for Player 2.'
-        : 'SANDBOX MODE: Click anywhere on the arena to deploy units, stones, or hazards.';
+        ? 'Choose a fighter, click a side to place them, then start the fight. Fighters move, dodge and unleash signature powers.'
+        : 'Choose a fighter, then click anywhere to deploy. Pick a stone or hazard to place it in the arena.';
+};
+document.getElementById('stageSelect').onchange = e => {
+    document.getElementById('arenaStage').textContent = e.target.options[e.target.selectedIndex].text;
 };
 
 function log(text, color = '#f8fafc') {
@@ -85,7 +119,9 @@ canvas.onclick = e => {
             uid: Math.random(), ...t, maxHp: t.hp, curHp: t.hp, x, y,
             alt: (t.move === 'FLOAT' || t.move === 'JET' || t.move === 'GLIDE') ? 18 : 0,
             dir: x < canvas.width / 2 ? 1 : -1, phase: Math.random() * 6, lungeX: 0, lungeY: 0,
-            cd: 0, jumpCd: 0, team, stones: [], ultUsed: false, ultActive: false
+            cd: 0, specialCd: 85 + Math.random() * 50, dodgeCd: 0, dodgeTimer: 0,
+            strafeDir: Math.random() < 0.5 ? -1 : 1, evade: Math.min(0.24, 0.04 + Math.max(0, t.speed - 2) * 0.045 + (t.move === 'ACROBAT' ? 0.08 : 0)),
+            stunTimer: 0, shieldTimer: 0, jumpCd: 0, team, stones: [], ultUsed: false, ultActive: false
         });
         document.getElementById('count').textContent = fighters.length;
         updateDuelHud();
@@ -99,15 +135,19 @@ canvas.onclick = e => {
 };
 
 document.getElementById('startBtn').onclick = e => {
+    if (!running && fighters.length < 2) {
+        log('Place at least two fighters before starting a match.', '#f0ad43');
+        return;
+    }
     running = !running;
-    e.target.textContent = running ? 'PAUSE' : 'FIGHT';
-    e.target.style.background = running ? '#f59e0b' : '#10b981';
+    e.target.textContent = running ? 'PAUSE FIGHT' : 'RESUME FIGHT';
+    e.target.style.background = running ? '#d49131' : '#bb3039';
 };
 
 document.getElementById('clearBtn').onclick = () => {
     fighters = []; stones = []; hazards = []; vfx = []; floaters = []; running = false;
     const b = document.getElementById('startBtn');
-    b.textContent = 'FIGHT'; b.style.background = '#10b981';
+    b.textContent = 'START FIGHT'; b.style.background = '#bb3039';
     document.getElementById('count').textContent = '0';
     updateDuelHud();
     log('Arena cleared.');
@@ -119,10 +159,12 @@ function updateDuelHud() {
     document.getElementById('p1Name').textContent = p1 ? p1.name : 'SELECT P1 (LEFT)';
     document.getElementById('p1HpText').textContent = p1 ? `${Math.max(0, Math.round(p1.curHp))} HP` : '---';
     document.getElementById('p1HpFill').style.width = p1 ? `${Math.max(0, (p1.curHp / p1.maxHp) * 100)}%` : '0%';
+    document.getElementById('p1Power').textContent = p1 ? p1.special.name : 'AWAITING FIGHTER';
 
     document.getElementById('p2Name').textContent = p2 ? p2.name : 'SELECT P2 (RIGHT)';
     document.getElementById('p2HpText').textContent = p2 ? `${Math.max(0, Math.round(p2.curHp))} HP` : '---';
     document.getElementById('p2HpFill').style.width = p2 ? `${Math.max(0, (p2.curHp / p2.maxHp) * 100)}%` : '0%';
+    document.getElementById('p2Power').textContent = p2 ? p2.special.name : 'AWAITING FIGHTER';
 }
 
 function addDamage(x, y, dmg, color = '#fff') {
@@ -146,6 +188,13 @@ function update() {
     fighters.forEach(f => {
         if (f.curHp <= 0) return;
         f.lungeX *= 0.75; f.lungeY *= 0.75;
+        if (f.cd > 0) f.cd--;
+        if (f.specialCd > 0) f.specialCd--;
+        if (f.dodgeCd > 0) f.dodgeCd--;
+        if (f.dodgeTimer > 0) f.dodgeTimer--;
+        if (f.stunTimer > 0) f.stunTimer--;
+        if (f.shieldTimer > 0) f.shieldTimer--;
+        if (f.slowTimer > 0) f.slowTimer--;
         if (['wolverine', 'deadpool'].includes(f.id)) f.curHp = Math.min(f.maxHp, f.curHp + 1.5);
         if (f.stones.includes('Time Stone')) f.curHp = Math.min(f.maxHp, f.curHp + 3.0);
 
@@ -182,21 +231,52 @@ function update() {
 
         if (!target) return;
         f.dir = target.x >= f.x ? 1 : -1;
+        const dx = target.x - f.x, dy = target.y - f.y;
+        const angle = Math.atan2(dy, dx);
+        const preferredRange = Math.max(34, f.range * (f.range > 150 ? 0.84 : 0.7));
 
-        if (best > f.range) {
-            const a = Math.atan2(target.y - f.y, target.x - f.x);
-            f.x += Math.cos(a) * f.speed; f.y += Math.sin(a) * f.speed; f.phase += 0.18;
-            if (['FLOAT', 'JET', 'GLIDE'].includes(f.move)) f.alt = 18 + Math.sin(f.phase * 0.5) * 3;
-            else if (f.move === 'ACROBAT') {
-                if (f.jumpCd > 0) f.jumpCd--;
-                if (f.alt <= 0 && f.jumpCd === 0 && best > 140) { f.velZ = 6.5; f.jumpCd = 55; }
-                if (f.velZ !== undefined) { f.alt += f.velZ; f.velZ -= 0.45; if (f.alt <= 0) { f.alt = 0; f.velZ = undefined; } }
-            } else f.alt = 0;
-        } else {
-            if (f.alt > 0 && f.move === 'ACROBAT') f.alt = Math.max(0, f.alt - 4);
-            if (f.cd <= 0) { executeAttack(f, target, mode); f.cd = f.stones.includes('Time Stone') ? 28 : 44; }
+        if (f.stunTimer > 0) {
+            f.alt = Math.max(0, f.alt - 2);
+            return;
         }
-        if (f.cd > 0) f.cd--;
+
+        if (f.dodgeTimer > 0) {
+            const dodgeAngle = f.dodgeAngle + f.strafeDir * Math.PI / 2;
+            const dodgeSpeed = f.speed * 1.8 * (f.dodgeTimer / 11);
+            f.x += Math.cos(dodgeAngle) * dodgeSpeed;
+            f.y += Math.sin(dodgeAngle) * dodgeSpeed;
+        } else {
+            let radial = 0;
+            if (best > preferredRange + 12) radial = 1;
+            else if (best < preferredRange - 14) radial = -0.72;
+            const strafe = best < f.range * 1.3 ? 0.58 : 0.24;
+            let moveX = Math.cos(angle) * radial - Math.sin(angle) * f.strafeDir * strafe;
+            let moveY = Math.sin(angle) * radial + Math.cos(angle) * f.strafeDir * strafe;
+            const magnitude = Math.hypot(moveX, moveY) || 1;
+            const movement = f.speed * (f.slowTimer > 0 ? 0.52 : 1);
+            f.x += moveX / magnitude * movement;
+            f.y += moveY / magnitude * movement;
+            f.phase += 0.16;
+            if (Math.random() < 0.012) f.strafeDir *= -1;
+        }
+
+        f.x = Math.max(28, Math.min(canvas.width - 28, f.x));
+        f.y = Math.max(canvas.height * 0.26, Math.min(canvas.height - 32, f.y));
+        if (['FLOAT', 'JET', 'GLIDE'].includes(f.move)) f.alt = 18 + Math.sin(f.phase * 0.5) * 3;
+        else if (f.move === 'ACROBAT') {
+            if (f.jumpCd > 0) f.jumpCd--;
+            if (f.alt <= 0 && f.jumpCd === 0 && best > 140) { f.velZ = 6.5; f.jumpCd = 55; }
+            if (f.velZ !== undefined) { f.alt += f.velZ; f.velZ -= 0.45; if (f.alt <= 0) { f.alt = 0; f.velZ = undefined; } }
+        } else f.alt = 0;
+
+        if (best <= Math.max(f.range + 28, f.special.radius) && f.specialCd <= 0) {
+            executeSpecial(f, target, mode);
+            f.specialCd = 245 + Math.random() * 45;
+        }
+        if (best <= f.range && f.cd <= 0) {
+            executeAttack(f, target, mode);
+            f.cd = f.stones.includes('Time Stone') ? 28 : 44;
+        }
     });
 
     if (mode === '1V1') updateDuelHud();
@@ -208,16 +288,83 @@ function update() {
             if (mode === '1V1') updateDuelHud();
         }
     }
-}
-function executeAttack(atk, def, mode) {
-    if (['spidey_mcu', 'spidey_raimi', 'spidey_tasm', 'daredevil', 'widow'].includes(def.id) && Math.random() < 0.22) {
-        addDamage(def.x, def.y - 35, 0, '#94a3b8'); return;
+    if (mode === '1V1' && fighters.length < 2) {
+        running = false;
+        const start = document.getElementById('startBtn');
+        start.textContent = 'START FIGHT';
+        start.style.background = '#bb3039';
     }
+}
+
+function tryDodge(defender, attacker) {
+    if (defender.dodgeCd > 0 || Math.random() >= defender.evade) return false;
+    defender.dodgeCd = 28;
+    defender.dodgeTimer = 11;
+    defender.dodgeAngle = Math.atan2(defender.y - attacker.y, defender.x - attacker.x);
+    defender.strafeDir = Math.random() < 0.5 ? -1 : 1;
+    addDamage(defender.x, defender.y - defender.alt - 34, 0, '#9bdcff');
+    return true;
+}
+
+function executeSpecial(attacker, target, mode) {
+    const special = attacker.special;
+    const enemies = fighters.filter(f =>
+        f.uid !== attacker.uid && f.curHp > 0 &&
+        (mode === 'FFA' || f.team !== attacker.team)
+    );
+    const splashKinds = ['nova', 'volley', 'siphon'];
+    const victims = enemies.filter(f =>
+        f.uid === target.uid ||
+        (splashKinds.includes(special.kind) && Math.hypot(f.x - target.x, f.y - target.y) <= special.radius)
+    );
+
+    if (special.kind === 'dash') {
+        const distance = Math.hypot(target.x - attacker.x, target.y - attacker.y) || 1;
+        const travel = Math.min(64, Math.max(0, distance - 34));
+        attacker.x += (target.x - attacker.x) / distance * travel;
+        attacker.y += (target.y - attacker.y) / distance * travel;
+        attacker.lungeX = attacker.dir * 15;
+    } else if (special.kind === 'guard') {
+        attacker.shieldTimer = 90;
+        attacker.curHp = Math.min(attacker.maxHp, attacker.curHp + attacker.maxHp * 0.08);
+    }
+
+    let totalDamage = 0;
+    victims.forEach(victim => {
+        if (victim.uid === target.uid && tryDodge(victim, attacker)) return;
+        const raw = attacker.dmg * special.power * (0.92 + Math.random() * 0.16);
+        const armor = attacker.atk === 'HEX' || attacker.stones.includes('Reality Stone') ? victim.armor * 0.2 : victim.armor;
+        const damage = Math.max(10, raw * (1 - armor)) * (victim.shieldTimer > 0 ? 0.58 : 1);
+        victim.curHp -= damage;
+        totalDamage += damage;
+        addDamage(victim.x, victim.y - victim.alt - 38, damage, attacker.pal.e);
+        if (special.kind === 'snare') {
+            victim.stunTimer = 26;
+            victim.slowTimer = 55;
+        }
+    });
+
+    if (special.kind === 'siphon') attacker.curHp = Math.min(attacker.maxHp, attacker.curHp + totalDamage * 0.32);
+    if (special.kind === 'siphon' || special.kind === 'nova') {
+        vfx.push({ type: 'RING', x: target.x, y: target.y, color: attacker.pal.e, maxR: special.radius, life: 18 });
+    } else if (special.kind === 'beam' || special.kind === 'volley') {
+        vfx.push({ type: 'PROJ', x1: attacker.x, y1: attacker.y - attacker.alt - 20, x2: target.x, y2: target.y - target.alt - 20, color: attacker.pal.e, life: 12 });
+    } else {
+        vfx.push({ type: 'SLASH', x: target.x, y: target.y - target.alt - 20, dir: attacker.dir, color: attacker.pal.e, r: 30, life: 14 });
+    }
+    if (totalDamage > 0 || special.kind === 'guard') {
+        triggerUltBanner(`${attacker.name}: ${special.name}!`);
+        log(`${attacker.name} unleashed ${special.name}!`, '#f0ad43');
+    }
+}
+
+function executeAttack(atk, def, mode) {
+    if (tryDodge(def, atk)) return;
     let raw = atk.dmg * (0.9 + Math.random() * 0.2);
     if (atk.id === 'hulk') raw *= (1 + (1 - atk.curHp / atk.maxHp) * 0.9);
     if (atk.id === 'magneto' && ['ironman', 'ultron', 'cap', 'wolverine', 'doom', 'colossus'].includes(def.id)) raw *= 1.45;
     const arm = (atk.atk === 'HEX' || atk.stones.includes('Reality Stone')) ? def.armor * 0.2 : def.armor;
-    const dmg = Math.max(12, raw * (1 - arm));
+    const dmg = Math.max(12, raw * (1 - arm)) * (def.shieldTimer > 0 ? 0.58 : 1);
     def.curHp -= dmg;
     addDamage(def.x, def.y - def.alt - 35, dmg, atk.pal.e);
 
@@ -245,7 +392,7 @@ function executeAttack(atk, def, mode) {
         const aoe = ['SYPHON', 'LIGHTNING', 'HEX'].includes(atk.atk) ? 140 : 85;
         fighters.forEach(n => {
             if (n.uid !== def.uid && n.uid !== atk.uid && n.curHp > 0 && (mode === 'FFA' || n.team !== atk.team) && Math.hypot(n.x - def.x, n.y - def.y) < aoe) {
-                const splash = dmg * 0.6; n.curHp -= splash;
+                const splash = dmg * 0.6 * (n.shieldTimer > 0 ? 0.58 : 1); n.curHp -= splash;
                 addDamage(n.x, n.y - n.alt - 35, splash, atk.pal.e);
                 if (atk.atk === 'SYPHON') atk.curHp = Math.min(atk.maxHp, atk.curHp + splash * 0.25);
             }
@@ -283,7 +430,7 @@ function loop() {
     for (let i = vfx.length - 1; i >= 0; i--) {
         const v = vfx[i]; ctx.save(); ctx.globalAlpha = v.life / 12;
         if (v.type === 'SLASH') { ctx.strokeStyle = v.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(v.x, v.y, v.r, v.dir === 1 ? -1 : 2.1, v.dir === 1 ? 1 : 4.2); ctx.stroke(); }
-        else if (v.type === 'RING') { ctx.strokeStyle = v.color; ctx.lineWidth = 3; const curR = v.maxR * (1 - v.life / 14); ctx.beginPath(); ctx.ellipse(v.x, v.y, curR, curR * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); }
+        else if (v.type === 'RING') { ctx.strokeStyle = v.color; ctx.lineWidth = 3; const curR = Math.max(0, v.maxR * (1 - v.life / 18)); ctx.beginPath(); ctx.ellipse(v.x, v.y, curR, curR * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); }
         else if (v.type === 'BOLT') { ctx.strokeStyle = v.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(v.x1, v.y1); ctx.lineTo((v.x1+v.x2)/2 + 12, v.y2 * 0.45); ctx.lineTo((v.x1+v.x2)/2 - 12, v.y2 * 0.75); ctx.lineTo(v.x2, v.y2); ctx.stroke(); }
         else if (v.type === 'PROJ') { const p = 1 - v.life / 10; ctx.fillStyle = v.color; ctx.beginPath(); ctx.arc(v.x1 + (v.x2 - v.x1) * p, v.y1 + (v.y2 - v.y1) * p, 5, 0, Math.PI * 2); ctx.fill(); }
         else { ctx.strokeStyle = v.color; ctx.lineWidth = v.w; ctx.beginPath(); ctx.moveTo(v.x1, v.y1); ctx.lineTo(v.x2, v.y2); ctx.stroke(); }
