@@ -10,105 +10,106 @@
 <body>
     <header class="topbar">
         <div class="brand">
-            <button id="toggleSidebar" class="menu-btn" title="Toggle fighter roster" aria-label="Toggle fighter roster">☰</button>
+            <button id="toggleSidebar" class="menu-btn" title="Toggle fighter list" aria-label="Toggle fighter list">☰</button>
             <div class="logo-block">MARVEL</div>
-            <div class="brand-copy"><span class="game-title">WORLDS AT WAR</span><span class="eyebrow">HEROES. VILLAINS. NO HOLDING BACK.</span></div>
+            <div class="brand-copy"><span class="game-title">Worlds at War</span></div>
         </div>
         <div class="toolbar">
-            <label class="control"><span>LOCATION</span><select id="stageSelect">
-                <option value="TOWER">AVENGERS TOWER</option>
-                <option value="TITAN">PLANET TITAN</option>
-                <option value="SOKOVIA">SOKOVIA CRATER</option>
-                <option value="HELICARRIER">HELICARRIER DECK</option>
+            <label class="control"><span>Stage</span><select id="stageSelect">
+                <option value="TOWER">Avengers Tower</option>
+                <option value="TITAN">Titan</option>
+                <option value="SOKOVIA">Sokovia</option>
+                <option value="HELICARRIER">Helicarrier</option>
             </select></label>
-            <label class="control"><span>MODE</span><select id="gameMode">
-                <option value="1V1">ARCADE DUEL</option>
-                <option value="HVV">HEROES VS VILLAINS</option>
-                <option value="FFA">FREE-FOR-ALL</option>
-                <option value="CUSTOM">CUSTOM TEAMS</option>
+            <label class="control"><span>Mode</span><select id="gameMode">
+                <option value="1V1">Duel</option>
+                <option value="HVV">Heroes vs. Villains</option>
+                <option value="FFA">Free-for-all</option>
+                <option value="CUSTOM">Custom teams</option>
             </select></label>
             <select id="customTeam" aria-label="Custom team" style="display:none;">
-                <option value="TEAM_A">TEAM 1 · BLUE</option>
-                <option value="TEAM_B">TEAM 2 · RED</option>
+                <option value="TEAM_A">Team 1 (Blue)</option>
+                <option value="TEAM_B">Team 2 (Red)</option>
             </select>
-            <button id="startBtn" class="action-btn play">START FIGHT</button>
-            <button id="clearBtn" class="action-btn reset">RESET</button>
+            <button id="startBtn" class="action-btn play">Start</button>
+            <button id="clearBtn" class="action-btn reset">Reset</button>
         </div>
     </header>
 
     <main class="main">
         <aside id="sidebar" class="drawer left">
-            <div class="panel-heading"><span class="eyebrow">BUILD YOUR ROSTER</span><h2>FIGHTERS</h2><p>Choose a hero or villain, then place them in the arena.</p></div>
+            <div class="panel-heading"><h2>Fighters</h2><p>Choose a fighter, then click the arena.</p></div>
             <div id="roster" class="roster-scroll"></div>
         </aside>
 
         <section class="arena" aria-label="Combat arena">
-            <div class="arena-topline"><span class="live-dot"></span><span id="arenaMode">ARCADE DUEL</span><span class="topline-divider"></span><span id="arenaStage">AVENGERS TOWER</span></div>
+            <div class="arena-topline"><span class="live-dot"></span><span id="arenaMode">Duel</span><span class="topline-divider"></span><span id="arenaStage">Avengers Tower</span></div>
             <div id="duelHud" class="fight-hud">
                 <div class="hud-side">
                     <div class="p-tag p1">P1</div>
                     <div class="hp-col">
-                        <div class="hp-labels"><span id="p1Name">CHOOSE A FIGHTER</span><span id="p1HpText">---</span></div>
+                        <div class="hp-labels"><span id="p1Name">Select fighter</span><span id="p1HpText">-</span></div>
                         <div class="bar-frame p1-frame"><div id="p1HpFill" class="bar-fill p1-fill"></div></div>
-                        <div class="power-line"><span>SIGNATURE</span><strong id="p1Power">AWAITING FIGHTER</strong></div>
+                        <div class="power-line"><span>Power</span><strong id="p1Power">-</strong></div>
                     </div>
                 </div>
                 <div class="timer-box"><span>VS</span></div>
                 <div class="hud-side hud-side-right">
                     <div class="hp-col">
-                        <div class="hp-labels"><span id="p2HpText">---</span><span id="p2Name">CHOOSE A FIGHTER</span></div>
+                        <div class="hp-labels"><span id="p2HpText">-</span><span id="p2Name">Select fighter</span></div>
                         <div class="bar-frame p2-frame"><div id="p2HpFill" class="bar-fill p2-fill"></div></div>
-                        <div class="power-line right-power"><strong id="p2Power">AWAITING FIGHTER</strong><span>SIGNATURE</span></div>
+                        <div class="power-line right-power"><strong id="p2Power">-</strong><span>Power</span></div>
                     </div>
                     <div class="p-tag p2">P2</div>
                 </div>
             </div>
 
             <div id="sandboxHud" class="sandbox-bar" style="display:none;">
-                <span>SELECTED <strong id="selName">Doctor Doom</strong></span>
-                <span>DEPLOYED <strong id="count">0</strong></span>
+                <span>Selected: <strong id="selName">Doctor Doom</strong></span>
+                <span>On field: <strong id="count">0</strong></span>
             </div>
 
             <div id="ultBanner" class="ult-callout"></div>
-            <canvas id="canvas" aria-label="Fight arena. Click the left or right side to place a fighter in duel mode."></canvas>
-            <div class="arena-prompt"><span class="prompt-mark">↘</span><span id="stageHint">Choose a fighter, click a side to place them, then start the fight.</span></div>
+            <canvas id="canvas" aria-label="Fight arena. Place one fighter on each side in duel mode."></canvas>
+            <div class="arena-prompt"><span class="prompt-mark">↘</span><span id="stageHint">Place one fighter on each side, then start.</span></div>
         </section>
 
         <aside class="drawer right">
             <section class="fighter-card" id="fighterCard">
-                <div class="panel-heading"><span class="eyebrow">CURRENT PICK</span><h2 id="profileName">DOCTOR DOOM</h2><p id="profileRole">VILLAIN · GOD-EMPEROR</p></div>
-                <div class="signature-block"><span class="eyebrow">SIGNATURE POWER</span><strong id="profilePower">INFERNAL SYphon</strong><p id="profileDescription">Drain life from nearby enemies and turn their strength into your own.</p></div>
+                <div class="panel-heading"><h2 id="profileName">Doctor Doom</h2><p id="profileTier">Tier S · God-Emperor</p></div>
+                <div class="signature-block"><span class="eyebrow">Power</span><strong id="profilePower">Infernal Siphon</strong><p id="profileDescription">Drains nearby opponents and restores Doom's health.</p></div>
                 <div class="stat-list">
-                    <div><span>VITALITY</span><i><b id="statHp" style="width:100%"></b></i></div>
-                    <div><span>IMPACT</span><i><b id="statDamage" style="width:100%"></b></i></div>
-                    <div><span>MOBILITY</span><i><b id="statSpeed" style="width:100%"></b></i></div>
+                    <div><span>Health</span><strong id="statHpValue">19,500</strong><i><b id="statHp" style="width:100%"></b></i></div>
+                    <div><span>Damage</span><strong id="statDamageValue">550</strong><i><b id="statDamage" style="width:100%"></b></i></div>
+                    <div><span>Speed</span><strong id="statSpeedValue">2.3</strong><i><b id="statSpeed" style="width:100%"></b></i></div>
                 </div>
+                <div class="stat-meta"><span>Armor <strong id="statArmorValue">68%</strong></span><span>Range <strong id="statRangeValue">210</strong></span></div>
             </section>
 
             <section class="side-section">
-                <div class="sec-title">INFINITY STONES</div>
+                <div class="sec-title">Infinity Stones</div>
                 <div class="item-grid">
-                    <button class="chip" style="--chip:#a855f7" onclick="pickItem('STONE','Power Stone')">POWER</button>
-                    <button class="chip" style="--chip:#3b82f6" onclick="pickItem('STONE','Space Stone')">SPACE</button>
-                    <button class="chip" style="--chip:#ef4444" onclick="pickItem('STONE','Reality Stone')">REALITY</button>
-                    <button class="chip" style="--chip:#f97316" onclick="pickItem('STONE','Soul Stone')">SOUL</button>
-                    <button class="chip" style="--chip:#22c55e" onclick="pickItem('STONE','Time Stone')">TIME</button>
-                    <button class="chip" style="--chip:#eab308" onclick="pickItem('STONE','Mind Stone')">MIND</button>
+                    <button class="chip" style="--chip:#a855f7" onclick="pickItem('STONE','Power Stone')">Power</button>
+                    <button class="chip" style="--chip:#3b82f6" onclick="pickItem('STONE','Space Stone')">Space</button>
+                    <button class="chip" style="--chip:#ef4444" onclick="pickItem('STONE','Reality Stone')">Reality</button>
+                    <button class="chip" style="--chip:#f97316" onclick="pickItem('STONE','Soul Stone')">Soul</button>
+                    <button class="chip" style="--chip:#22c55e" onclick="pickItem('STONE','Time Stone')">Time</button>
+                    <button class="chip" style="--chip:#eab308" onclick="pickItem('STONE','Mind Stone')">Mind</button>
                 </div>
+                <p class="side-note">Choose a stone, then click the arena to place it.</p>
             </section>
 
-            <section class="side-section">
-                <div class="sec-title">STAGE HAZARDS</div>
-                <div class="item-grid hazard-grid">
-                    <button class="chip" onclick="pickItem('HAZARD','Lava Pit')">LAVA</button>
-                    <button class="chip" onclick="pickItem('HAZARD','Chitauri Laser')">LASER</button>
-                    <button class="chip" onclick="pickItem('HAZARD','Quantum Rift')">RIFT</button>
+            <section class="side-section stage-effect-card">
+                <div class="sec-title">Stage effect</div>
+                <div class="signature-block">
+                    <strong id="stageEffectName">Moving lifts</strong>
+                    <p id="stageEffectDescription">Ride the lifts to gain height and change the angle of approach.</p>
                 </div>
             </section>
 
             <section class="feed-section">
-                <div class="sec-title">FIGHT FEED</div>
-                <div id="log" class="feed-box" aria-live="polite"><div>Pick your fighter. The arena is yours.</div></div>
+                <div class="sec-title">Match events</div>
+                <div id="log" class="feed-box" aria-live="polite"><div>Match events will appear here.</div></div>
             </section>
         </aside>
     </main>
