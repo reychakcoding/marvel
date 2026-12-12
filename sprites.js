@@ -1,4 +1,4 @@
-// 16x26 Athletic Heroic Pixel Grids (No more square "Dr. Food" proportions!)
+// Compact pixel-grid fighter sprites.
 const SHAPES = {
     DOOM: [
         ".....OOOOOO.....",
@@ -383,68 +383,147 @@ function drawPixelSprite(ctx, f, running, is1v1) {
     const totalW = grid[0].length * p;
     const startX = Math.round(bx - totalW / 2);
     const startY = Math.round(by - totalH);
+    const phase = f.phase || 0;
+    const altitude = Math.max(0, f.alt || 0);
+    const teamColor = f.covered ? '#f0ad43' :
+        ((f.team === 'HERO' || f.team === 'TEAM_A') ? '#35a9ff' : '#ef343b');
 
-    // Shadow & Team Base Ring
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.beginPath(); ctx.ellipse(f.x, f.y, totalW * 0.4, 4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = f.covered ? '#f0ad43' : ((f.team === 'HERO' || f.team === 'TEAM_A') ? '#0095ff' : '#e62429');
+    ctx.save();
+
+    const shadowWidth = totalW * (0.38 + Math.min(0.18, altitude / 420));
+    const shadow = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, shadowWidth);
+    shadow.addColorStop(0, `rgba(0,0,0,${0.46 - Math.min(0.2, altitude / 500)})`);
+    shadow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shadow;
+    ctx.beginPath();
+    ctx.ellipse(f.x, f.y, shadowWidth, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.14;
+    ctx.fillStyle = teamColor;
+    ctx.beginPath();
+    ctx.ellipse(f.x, f.y, totalW * 0.5, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = teamColor;
     ctx.lineWidth = is1v1 ? 2 : 1.5;
-    ctx.beginPath(); ctx.ellipse(f.x, f.y, totalW * 0.5, 5, 0, 0, Math.PI * 2); ctx.stroke();
-// Only Iron Man has jet boots
-if (f.move === 'JET' && f.alt > 4) {
-ctx.fillStyle = '#38bdf8';
-ctx.fillRect(bx - 3 * p, by, 2 * p, 2.5 * p + Math.random() * 4);
-ctx.fillRect(bx + 1 * p, by, 2 * p, 2.5 * p + Math.random() * 4);
-}
-// Flowing Cape behind body
-if (f.pal.cape) {
-const sway = running ? Math.sin(f.phase) * 2.5 : 0;
-ctx.fillStyle = '#111318';
-ctx.fillRect(startX + 2 * p - sway, startY + 6 * p, totalW - 4 * p, 11 * p);
-ctx.fillStyle = f.pal.cape;
-ctx.fillRect(startX + 3 * p - sway, startY + 6 * p, totalW - 6 * p, 10 * p);
-}
-// Pixel Grid Rendering
-const walkBob = (f.move === 'GROUND' && running) ? Math.round(Math.sin(f.phase)) : 0;
-for (let r = 0; r < grid.length; r++) {
-const row = grid[r];
-for (let c = 0; c < row.length; c++) {
-const ch = row[c];
-if (ch === '.') continue;
-const col = f.dir === 1 ? c : (row.length - 1 - c);
-let drawY = startY + r * p;
-if (r >= 13 && walkBob !== 0) {
-if (c < 8 && walkBob > 0) drawY -= p;
-if (c >= 8 && walkBob < 0) drawY -= p;
-}
-if (ch === 'O') ctx.fillStyle = '#111318';
-else if (ch === 'P') ctx.fillStyle = f.pal.p;
-else if (ch === 'S') ctx.fillStyle = f.pal.s;
-else if (ch === 'F' || ch === 'A') ctx.fillStyle = f.pal.f;
-else if (ch === 'E') ctx.fillStyle = f.pal.e;
-else if (ch === 'B') ctx.fillStyle = f.pal.boots || f.pal.s;
-else if (ch === 'H') ctx.fillStyle = f.pal.hair || f.pal.p;
-ctx.fillRect(Math.round(startX + col * p), Math.round(drawY), Math.ceil(p), Math.ceil(p));
-}
-}
-const handX = bx + f.dir * (totalW * 0.42);
-const handY = by - totalH * 0.42;
-drawCustomWeapon(ctx, f, handX, handY, p);
-// Orbiting Stones
-f.stones.forEach((st, idx) => {
-const ang = Date.now() / 320 + idx * (Math.PI * 2 / f.stones.length);
-ctx.fillStyle = STONES[st].color;
-ctx.fillRect(bx + Math.cos(ang) * (totalW * 0.65) - 3, (by - totalH * 0.5) + Math.sin(ang) * 6 - 3, 5, 5);
-});
-if (!is1v1) {
-const barW = Math.max(36, totalW * 1.1);
-const topY = startY - 8;
-ctx.fillStyle = '#080a0d';
-ctx.fillRect(bx - barW / 2 - 1, topY - 5, barW + 2, 5);
-const pct = Math.max(0, f.curHp / f.maxHp);
-ctx.fillStyle = pct > 0.45 ? '#16a34a' : (pct > 0.2 ? '#f59e0b' : '#e62429');
-ctx.fillRect(bx - barW / 2, topY - 4, barW * pct, 3);
-ctx.fillStyle = '#f8fafc'; ctx.font = '700 10px "Inter", sans-serif'; ctx.textAlign = 'center';
-ctx.fillText(f.name, bx, topY - 8);
-}
+    ctx.beginPath();
+    ctx.ellipse(f.x, f.y, totalW * 0.5, 5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    if (f.ultActive || f.stageBoostTimer > 0) {
+        ctx.globalAlpha = f.ultActive ? 0.42 : 0.28;
+        ctx.strokeStyle = f.ultActive ? f.pal.e : '#f0ad43';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(bx, startY + totalH * 0.52, totalW * 0.58, totalH * 0.46, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+
+    if (f.pal.cape) {
+        for (let row = 0; row < 11; row++) {
+            const progress = row / 10;
+            const inset = Math.round(progress * 3) * p;
+            const sway = running ? Math.sin(phase * 0.55 + progress * 2) * p * progress : 0;
+            const x = startX + 2 * p + inset - sway;
+            const y = startY + (6 + row) * p;
+            const width = Math.max(p, totalW - 4 * p - inset * 2);
+            ctx.fillStyle = '#111318';
+            ctx.fillRect(x, y, width, p);
+            ctx.fillStyle = f.pal.cape;
+            ctx.fillRect(x + p, y, Math.max(1, width - 2 * p), Math.max(1, p - 1));
+        }
+    }
+
+    if (f.move === 'JET' && altitude > 4) {
+        const flameLength = p * (2.2 + (Math.sin(phase * 2) + 1) * 0.65);
+        ctx.globalAlpha = 0.7;
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(bx - 3 * p, by, 2 * p, flameLength);
+        ctx.fillRect(bx + p, by, 2 * p, flameLength);
+        ctx.globalAlpha = 1;
+    }
+
+    ctx.beginPath();
+    const motion = running && f.stunTimer <= 0 ? Math.sin(phase) : 0;
+    const midPoint = grid[0].length / 2;
+    for (let r = 0; r < grid.length; r++) {
+        const row = grid[r];
+        for (let c = 0; c < row.length; c++) {
+            const ch = row[c];
+            if (ch === '.') continue;
+
+            const col = f.dir === 1 ? c : row.length - 1 - c;
+            const side = c < midPoint ? -1 : 1;
+            let drawX = startX + col * p;
+            let drawY = startY + r * p;
+
+            if (r >= 13) {
+                drawX += Math.round(motion * p * 0.35) * side;
+                drawY -= Math.round(Math.max(0, motion * side) * p * 0.35);
+            } else if (r >= 8 && r <= 11 && (c < 3 || c >= row.length - 3)) {
+                drawX -= Math.round(motion * p * 0.2) * side;
+            }
+
+            const cellX = Math.round(drawX);
+            const cellY = Math.round(drawY);
+            const cellSize = Math.ceil(p);
+            if (ch === 'O') ctx.fillStyle = '#111318';
+            else if (ch === 'P') ctx.fillStyle = f.pal.p;
+            else if (ch === 'S') ctx.fillStyle = f.pal.s;
+            else if (ch === 'F' || ch === 'A') ctx.fillStyle = f.pal.f;
+            else if (ch === 'E') ctx.fillStyle = f.pal.e;
+            else if (ch === 'B') ctx.fillStyle = f.pal.boots || f.pal.s;
+            else if (ch === 'H') ctx.fillStyle = f.pal.hair || f.pal.p;
+            ctx.fillRect(cellX, cellY, cellSize, cellSize);
+
+            if (ch !== 'O') ctx.rect(cellX, cellY, cellSize, cellSize);
+        }
+    }
+
+    ctx.save();
+    ctx.clip();
+    const lighting = ctx.createLinearGradient(startX, startY, startX + totalW, startY + totalH);
+    lighting.addColorStop(0, 'rgba(255,255,255,0.13)');
+    lighting.addColorStop(0.48, 'rgba(255,255,255,0)');
+    lighting.addColorStop(1, 'rgba(0,0,0,0.2)');
+    ctx.fillStyle = lighting;
+    ctx.fillRect(startX, startY, totalW, totalH);
+    ctx.restore();
+
+    const handX = bx + f.dir * (totalW * 0.42);
+    const handY = by - totalH * 0.42;
+    drawCustomWeapon(ctx, f, handX, handY, p);
+
+    f.stones.forEach((stone, index) => {
+        const angle = Date.now() / 320 + index * (Math.PI * 2 / f.stones.length);
+        const stoneX = bx + Math.cos(angle) * (totalW * 0.65) - 2.5;
+        const stoneY = by - totalH * 0.5 + Math.sin(angle) * 6 - 2.5;
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = STONES[stone].color;
+        ctx.fillRect(stoneX - 2, stoneY - 2, 9, 9);
+        ctx.globalAlpha = 1;
+        ctx.fillRect(stoneX, stoneY, 5, 5);
+    });
+
+    if (!is1v1) {
+        const barW = Math.max(36, totalW * 1.1);
+        const topY = startY - 8;
+        const health = Math.max(0, f.curHp / f.maxHp);
+        ctx.fillStyle = '#080a0d';
+        ctx.fillRect(bx - barW / 2 - 1, topY - 5, barW + 2, 5);
+        ctx.fillStyle = health > 0.45 ? '#16a34a' : (health > 0.2 ? '#f59e0b' : '#e62429');
+        ctx.fillRect(bx - barW / 2, topY - 4, barW * health, 3);
+        ctx.font = '700 10px "DM Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.shadowColor = '#080a0d';
+        ctx.shadowBlur = 4;
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(f.name, bx, topY - 8);
+    }
+
+    ctx.restore();
 }
