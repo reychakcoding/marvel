@@ -236,6 +236,108 @@ function drawStageBackdrop(ctx, w, h, stageId) {
     for (let x = 0; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x, h * 0.64); ctx.lineTo(x, h); ctx.stroke(); }
 }
 
+function drawStageFeatures(ctx, w, h, stageId, tick, pickup) {
+    const floor = h * 0.64;
+    ctx.save();
+
+    if (stageId === 'TOWER') {
+        const liftX = w / 2 + Math.sin(tick / 95) * w * 0.15;
+        [0.51, 0.61].forEach((level, index) => {
+            const x = liftX + (index === 0 ? -w * 0.18 : w * 0.18);
+            const y = h * level;
+            ctx.fillStyle = 'rgba(24, 39, 57, 0.95)';
+            ctx.fillRect(x - 48, y, 96, 9);
+            ctx.fillStyle = '#42baff';
+            ctx.fillRect(x - 48, y + 7, 96, 2);
+            ctx.fillStyle = 'rgba(66,186,255,0.12)';
+            ctx.fillRect(x - 43, y + 9, 86, 28);
+        });
+        ctx.fillStyle = 'rgba(54, 112, 149, 0.28)';
+        ctx.fillRect(w * 0.49, floor - h * 0.12, w * 0.02, h * 0.12);
+    } else if (stageId === 'TITAN') {
+        const pulse = tick % 420;
+        ctx.fillStyle = '#5c4532';
+        [[0.18, 0.58, 24], [0.82, 0.51, 32], [0.36, 0.46, 18], [0.66, 0.61, 22]].forEach(([x, y, r]) => {
+            const drift = Math.sin(tick / 50 + x * 12) * 7;
+            ctx.beginPath();
+            ctx.moveTo(w * x - r, h * y + drift);
+            ctx.lineTo(w * x + r * 0.7, h * y - r * 0.4 + drift);
+            ctx.lineTo(w * x + r, h * y + r * 0.8 + drift);
+            ctx.closePath();
+            ctx.fill();
+        });
+        if (pulse < 72) {
+            ctx.strokeStyle = `rgba(245, 158, 11, ${0.5 * (1 - pulse / 72)})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(w / 2, floor, w * (0.12 + pulse / 330), h * 0.07, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    } else if (stageId === 'SOKOVIA') {
+        [0.29, 0.71].forEach((x, i) => {
+            const cx = w * x, cy = h * 0.73;
+            ctx.fillStyle = '#343b4b';
+            ctx.beginPath();
+            ctx.moveTo(cx - 43, cy + 14);
+            ctx.lineTo(cx - 35, cy - 15);
+            ctx.lineTo(cx - 9, cy - 24);
+            ctx.lineTo(cx + 10, cy - 8);
+            ctx.lineTo(cx + 36, cy - 18);
+            ctx.lineTo(cx + 47, cy + 15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = i === 0 ? 'rgba(53,169,255,0.65)' : 'rgba(239,52,59,0.65)';
+            ctx.fillRect(cx - 23, cy + 8, 46, 3);
+            ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+            ctx.stroke();
+        });
+    } else if (stageId === 'HELICARRIER') {
+        [0.2, 0.8].forEach((x, i) => {
+            const cx = w * x, cy = h * 0.73;
+            ctx.fillStyle = '#131f31';
+            ctx.fillRect(cx - 42, cy - 5, 84, 18);
+            ctx.strokeStyle = 'rgba(56,189,248,0.5)';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + 3, 34, 8, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            const rotor = tick / 12 + i * Math.PI;
+            ctx.strokeStyle = 'rgba(125,211,252,0.45)';
+            for (let blade = 0; blade < 4; blade++) {
+                const angle = rotor + blade * Math.PI / 2;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy + 3);
+                ctx.lineTo(cx + Math.cos(angle) * 27, cy + 3 + Math.sin(angle) * 6);
+                ctx.stroke();
+            }
+        });
+        if (tick % 540 > 430) {
+            ctx.strokeStyle = 'rgba(125,211,252,0.26)';
+            for (let i = 0; i < 5; i++) {
+                const y = h * (0.62 + i * 0.055);
+                ctx.beginPath();
+                ctx.moveTo(w * 0.35, y);
+                ctx.lineTo(w * 0.65, y);
+                ctx.stroke();
+            }
+        }
+    }
+
+    if (pickup) {
+        const pulse = 1 + Math.sin(tick / 7) * 0.12;
+        ctx.translate(pickup.x, pickup.y);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = 'rgba(240,173,67,0.18)';
+        ctx.fillRect(-15 * pulse, -15 * pulse, 30 * pulse, 30 * pulse);
+        ctx.fillStyle = '#f0ad43';
+        ctx.fillRect(-7 * pulse, -7 * pulse, 14 * pulse, 14 * pulse);
+        ctx.fillStyle = '#fff4d8';
+        ctx.fillRect(-3 * pulse, -3 * pulse, 6 * pulse, 6 * pulse);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    ctx.restore();
+}
+
 function drawCustomWeapon(ctx, f, handX, handY, p) {
     const dir = f.dir;
     if (f.id === 'thor' || f.id === 'odinthor') {
@@ -285,7 +387,7 @@ function drawPixelSprite(ctx, f, running, is1v1) {
     // Shadow & Team Base Ring
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.beginPath(); ctx.ellipse(f.x, f.y, totalW * 0.4, 4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = (f.team === 'HERO' || f.team === 'TEAM_A') ? '#0095ff' : '#e62429';
+    ctx.strokeStyle = f.covered ? '#f0ad43' : ((f.team === 'HERO' || f.team === 'TEAM_A') ? '#0095ff' : '#e62429');
     ctx.lineWidth = is1v1 ? 2 : 1.5;
     ctx.beginPath(); ctx.ellipse(f.x, f.y, totalW * 0.5, 5, 0, 0, Math.PI * 2); ctx.stroke();
 // Only Iron Man has jet boots

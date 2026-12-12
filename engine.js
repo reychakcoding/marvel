@@ -1,9 +1,16 @@
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
-let fighters = [], stones = [], hazards = [], vfx = [], floaters = [];
+let fighters = [], stones = [], vfx = [], floaters = [];
 let running = false;
 let selected = { type: 'CHAR', id: 'doom', name: 'Doctor Doom' };
 let selectedCharacterId = 'doom';
+let stageClock = 0, stagePickup = null, stagePickupCooldown = 150;
+const STAGE_RULES = {
+    TOWER: { title: 'Moving platforms', detail: 'Platforms lift fighters as they cross the arena. Energy caches grant a temporary boost.' },
+    TITAN: { title: 'Low gravity', detail: 'Timed pulses launch fighters farther through the air. Energy caches grant a temporary boost.' },
+    SOKOVIA: { title: 'Rubble cover', detail: 'Fighters near rubble take less damage. Energy caches grant a temporary boost.' },
+    HELICARRIER: { title: 'Vent gusts', detail: 'Deck vents push fighters sideways in bursts. Energy caches grant a temporary boost.' }
+};
 
 function resize() {
     canvas.width = canvas.parentElement.clientWidth;
@@ -21,16 +28,23 @@ if (window.matchMedia('(max-width: 580px)').matches) {
 }
 
 const rosterDiv = document.getElementById('roster');
-[...new Set(CHARACTERS.map(c => c.cat))].forEach(cat => {
+function getPowerTier(character) {
+    const tier = POWER_TIERS.find(candidate => candidate.ids.includes(character.id));
+    if (!tier) throw new Error(`Missing power tier for ${character.id}.`);
+    return tier;
+}
+
+POWER_TIERS.forEach(tier => {
     const lbl = document.createElement('div');
-    lbl.className = 'cat-header'; lbl.textContent = cat;
+    lbl.className = 'cat-header'; lbl.textContent = tier.label;
     rosterDiv.appendChild(lbl);
     const list = document.createElement('div');
     list.className = 'char-list';
-    CHARACTERS.filter(c => c.cat === cat).forEach(ch => {
+    CHARACTERS.filter(ch => tier.ids.includes(ch.id)).forEach(ch => {
         const card = document.createElement('button');
         card.className = `char-card ${ch.side === 'VILLAIN' ? 'villain' : ''} ${ch.id === selectedCharacterId ? 'selected' : ''}`;
-        card.innerHTML = `<span class="c-copy"><span class="c-title">${ch.name}</span><span class="c-sub">${ch.special.name}</span></span><span class="c-side">${ch.side}</span>`;
+        const sideLabel = ch.side === 'VILLAIN' ? 'Villain' : 'Hero';
+        card.innerHTML = `<span class="c-copy"><span class="c-title">${ch.name}</span><span class="c-sub">${ch.tier}</span></span><span class="c-side">${sideLabel}</span>`;
         card.onclick = () => {
             document.querySelectorAll('.char-card').forEach(el => el.classList.remove('selected'));
             card.classList.add('selected');
@@ -53,24 +67,38 @@ function pickItem(type, id, name = id) {
         document.querySelectorAll('.char-card').forEach(card => {
             card.classList.toggle('selected', card.querySelector('.c-title').textContent === name);
         });
-    } else {
+    } else if (type === 'STONE') {
         document.getElementById('selName').textContent = name;
     }
 }
 
 function updateProfile(character) {
     if (!character) return;
-    document.getElementById('profileName').textContent = character.name.toUpperCase();
-    document.getElementById('profileRole').textContent = `${character.side} · ${character.tier.toUpperCase()}`;
+    document.getElementById('profileName').textContent = character.name;
+    document.getElementById('profileTier').textContent = `Tier ${getPowerTier(character).rank} · ${character.tier}`;
     document.getElementById('profilePower').textContent = character.special.name;
     document.getElementById('profileDescription').textContent = character.special.description;
+    document.getElementById('statHpValue').textContent = character.hp.toLocaleString();
+    document.getElementById('statDamageValue').textContent = character.dmg.toLocaleString();
+    document.getElementById('statSpeedValue').textContent = character.speed.toFixed(1);
+    document.getElementById('statArmorValue').textContent = `${Math.round(character.armor * 100)}%`;
+    document.getElementById('statRangeValue').textContent = character.range;
     document.getElementById('statHp').style.width = `${Math.max(8, Math.min(100, character.hp / 55))}%`;
     document.getElementById('statDamage').style.width = `${Math.max(8, Math.min(100, character.dmg / 2.8))}%`;
     document.getElementById('statSpeed').style.width = `${Math.max(8, Math.min(100, character.speed * 24))}%`;
     document.getElementById('selName').textContent = character.name;
 }
 
+function updateStagePanel() {
+    const stage = document.getElementById('stageSelect').value;
+    const rule = STAGE_RULES[stage];
+    document.getElementById('stageEffectName').textContent = rule.title;
+    document.getElementById('stageEffectDescription').textContent = rule.detail;
+    document.getElementById('arenaStage').textContent = document.getElementById('stageSelect').selectedOptions[0].text;
+}
+
 updateProfile(CHARACTERS.find(c => c.id === selectedCharacterId));
+updateStagePanel();
 
 document.getElementById('gameMode').onchange = e => {
     const m = e.target.value;
@@ -79,11 +107,14 @@ document.getElementById('gameMode').onchange = e => {
     document.getElementById('sandboxHud').style.display = m === '1V1' ? 'none' : 'flex';
     document.getElementById('arenaMode').textContent = e.target.options[e.target.selectedIndex].text;
     document.getElementById('stageHint').textContent = m === '1V1'
-        ? 'Choose a fighter, click a side to place them, then start the fight. Fighters move, dodge and unleash signature powers.'
-        : 'Choose a fighter, then click anywhere to deploy. Pick a stone or hazard to place it in the arena.';
+        ? 'Place one fighter on each side, then start the match.'
+        : 'Choose a fighter and click the arena to place them.';
 };
 document.getElementById('stageSelect').onchange = e => {
-    document.getElementById('arenaStage').textContent = e.target.options[e.target.selectedIndex].text;
+    stageClock = 0;
+    stagePickup = null;
+    stagePickupCooldown = 150;
+    updateStagePanel();
 };
 
 function log(text, color = '#f8fafc') {
@@ -117,73 +148,143 @@ canvas.onclick = e => {
 
         fighters.push({
             uid: Math.random(), ...t, maxHp: t.hp, curHp: t.hp, x, y,
-            alt: (t.move === 'FLOAT' || t.move === 'JET' || t.move === 'GLIDE') ? 18 : 0,
+            alt: 0, velZ: 0, canFly: ['FLOAT', 'JET', 'GLIDE'].includes(t.move),
             dir: x < canvas.width / 2 ? 1 : -1, phase: Math.random() * 6, lungeX: 0, lungeY: 0,
             cd: 0, specialCd: 85 + Math.random() * 50, dodgeCd: 0, dodgeTimer: 0,
             strafeDir: Math.random() < 0.5 ? -1 : 1, evade: Math.min(0.24, 0.04 + Math.max(0, t.speed - 2) * 0.045 + (t.move === 'ACROBAT' ? 0.08 : 0)),
-            stunTimer: 0, shieldTimer: 0, jumpCd: 0, team, stones: [], ultUsed: false, ultActive: false
+            stunTimer: 0, shieldTimer: 0, stageBoostTimer: 0, jumpCd: 0, team, stones: [], ultUsed: false, ultActive: false
         });
         document.getElementById('count').textContent = fighters.length;
         updateDuelHud();
     } else if (selected.type === 'STONE') {
         stones.push({ name: selected.id, x, y, color: STONES[selected.id].color });
-        log(`Dropped ${selected.id}`, '#f5b041');
-    } else {
-        hazards.push({ type: selected.id, x, y, r: 56, tick: 0 });
-        log(`Activated ${selected.id}`, '#ff7f50');
+        log(`Placed ${selected.name}.`, '#f5b041');
     }
 };
 
 document.getElementById('startBtn').onclick = e => {
     if (!running && fighters.length < 2) {
-        log('Place at least two fighters before starting a match.', '#f0ad43');
+        log('Place two fighters before starting the match.', '#f0ad43');
         return;
     }
     running = !running;
-    e.target.textContent = running ? 'PAUSE FIGHT' : 'RESUME FIGHT';
+    e.target.textContent = running ? 'Pause' : 'Resume';
     e.target.style.background = running ? '#d49131' : '#bb3039';
 };
 
 document.getElementById('clearBtn').onclick = () => {
-    fighters = []; stones = []; hazards = []; vfx = []; floaters = []; running = false;
+    fighters = []; stones = []; vfx = []; floaters = []; stagePickup = null; stagePickupCooldown = 150; stageClock = 0; running = false;
     const b = document.getElementById('startBtn');
-    b.textContent = 'START FIGHT'; b.style.background = '#bb3039';
+    b.textContent = 'Start'; b.style.background = '#bb3039';
     document.getElementById('count').textContent = '0';
     updateDuelHud();
-    log('Arena cleared.');
+    log('Arena reset.');
 };
 
 function updateDuelHud() {
     const p1 = fighters.find(f => f.team === 'TEAM_A');
     const p2 = fighters.find(f => f.team === 'TEAM_B');
-    document.getElementById('p1Name').textContent = p1 ? p1.name : 'SELECT P1 (LEFT)';
-    document.getElementById('p1HpText').textContent = p1 ? `${Math.max(0, Math.round(p1.curHp))} HP` : '---';
+    document.getElementById('p1Name').textContent = p1 ? p1.name : 'Player 1 · Left';
+    document.getElementById('p1HpText').textContent = p1 ? `${Math.max(0, Math.round(p1.curHp))} HP` : '-';
     document.getElementById('p1HpFill').style.width = p1 ? `${Math.max(0, (p1.curHp / p1.maxHp) * 100)}%` : '0%';
-    document.getElementById('p1Power').textContent = p1 ? p1.special.name : 'AWAITING FIGHTER';
+    document.getElementById('p1Power').textContent = p1 ? p1.special.name : '-';
 
-    document.getElementById('p2Name').textContent = p2 ? p2.name : 'SELECT P2 (RIGHT)';
-    document.getElementById('p2HpText').textContent = p2 ? `${Math.max(0, Math.round(p2.curHp))} HP` : '---';
+    document.getElementById('p2Name').textContent = p2 ? p2.name : 'Player 2 · Right';
+    document.getElementById('p2HpText').textContent = p2 ? `${Math.max(0, Math.round(p2.curHp))} HP` : '-';
     document.getElementById('p2HpFill').style.width = p2 ? `${Math.max(0, (p2.curHp / p2.maxHp) * 100)}%` : '0%';
-    document.getElementById('p2Power').textContent = p2 ? p2.special.name : 'AWAITING FIGHTER';
+    document.getElementById('p2Power').textContent = p2 ? p2.special.name : '-';
 }
 
 function addDamage(x, y, dmg, color = '#fff') {
     floaters.push({ x: x + (Math.random() * 14 - 7), y, text: Math.round(dmg), color, life: 26 });
 }
+
+function tickStage(stageId) {
+    stageClock++;
+    if (stageId === 'TITAN' && stageClock > 15 && stageClock % 420 === 0) {
+        vfx.push({ type: 'RING', x: canvas.width / 2, y: canvas.height * 0.68, color: '#f0ad43', maxR: canvas.width * 0.34, life: 18 });
+    }
+
+    if (!stagePickup) {
+        if (stagePickupCooldown > 0) stagePickupCooldown--;
+        else {
+            const cycle = Math.floor(stageClock / 500);
+            stagePickup = {
+                x: canvas.width * (cycle % 2 === 0 ? 0.32 : 0.68),
+                y: canvas.height * 0.69,
+                originX: canvas.width * (cycle % 2 === 0 ? 0.32 : 0.68),
+                phase: Math.random() * Math.PI * 2
+            };
+            log('An energy cache appeared.', '#f0ad43');
+        }
+    } else {
+        const drift = stageId === 'TITAN' || stageId === 'HELICARRIER' ? 44 : 14;
+        stagePickup.x = Math.max(50, Math.min(canvas.width - 50, stagePickup.originX + Math.sin(stageClock / 42 + stagePickup.phase) * drift));
+        stagePickup.y = canvas.height * 0.69 + Math.sin(stageClock / 24) * 8;
+    }
+}
+
+function applyStageDynamics(f, stageId) {
+    f.covered = false;
+    if (stageId === 'TOWER') {
+        const liftX = canvas.width / 2 + Math.sin(stageClock / 95) * canvas.width * 0.15;
+        const onLift = Math.abs(f.x - (liftX - canvas.width * 0.18)) < 48 ||
+            Math.abs(f.x - (liftX + canvas.width * 0.18)) < 48;
+        if (onLift && f.y > canvas.height * 0.52) {
+            f.y = Math.max(canvas.height * 0.48, f.y - 1.4);
+            f.alt = Math.max(f.alt, 12);
+        }
+    } else if (stageId === 'TITAN') {
+        const pulse = Math.floor(stageClock / 420);
+        if (stageClock > 15 && stageClock % 420 < 15 && f.lastGravityPulse !== pulse) {
+            const dx = f.x - canvas.width / 2, dy = f.y - canvas.height * 0.68;
+            const distance = Math.hypot(dx, dy) || 1;
+            f.x += dx / distance * 25;
+            f.y += dy / distance * 14;
+            f.velZ = Math.max(f.velZ || 0, 5.2);
+            f.lastGravityPulse = pulse;
+        }
+    } else if (stageId === 'SOKOVIA') {
+        const coverY = canvas.height * 0.73;
+        f.covered = f.y > canvas.height * 0.58 &&
+            (Math.hypot(f.x - canvas.width * 0.29, f.y - coverY) < 66 ||
+             Math.hypot(f.x - canvas.width * 0.71, f.y - coverY) < 66);
+    } else if (stageId === 'HELICARRIER') {
+        const gustPhase = stageClock % 540;
+        if (gustPhase > 430 && f.y > canvas.height * 0.52) {
+            f.x += (Math.floor(stageClock / 540) % 2 === 0 ? 1 : -1) * 2.5;
+        }
+    }
+}
+
+function applyGravity(f, stageId) {
+    const gravity = stageId === 'TITAN' ? 0.18 : 0.42;
+    const velocity = f.velZ || 0;
+    if (f.canFly) {
+        const hoverHeight = f.move === 'JET' ? 44 : (f.move === 'GLIDE' ? 30 : 36);
+        const lift = gravity * (f.move === 'JET' ? 1.1 : (f.move === 'GLIDE' ? 0.65 : 1));
+        f.velZ = velocity + lift - gravity + (hoverHeight - f.alt) * 0.045 - velocity * 0.2;
+    } else {
+        f.velZ = velocity - gravity;
+    }
+    f.alt = Math.max(0, f.alt + f.velZ);
+    if (f.alt === 0 && f.velZ < 0) f.velZ = 0;
+}
+
+function stageDefenseFactor(defender) {
+    if (document.getElementById('stageSelect').value !== 'SOKOVIA') return 1;
+    const coverY = canvas.height * 0.73;
+    const inCover = defender.y > canvas.height * 0.58 &&
+        (Math.hypot(defender.x - canvas.width * 0.29, defender.y - coverY) < 66 ||
+         Math.hypot(defender.x - canvas.width * 0.71, defender.y - coverY) < 66);
+    return inCover ? 0.72 : 1;
+}
+
 function update() {
     if (!running) return;
     const mode = document.getElementById('gameMode').value;
-
-    hazards.forEach(h => {
-        h.tick++;
-        fighters.forEach(f => {
-            if (Math.hypot(f.x - h.x, f.y - h.y) < h.r) {
-                if (h.type === 'Lava Pit' && f.alt < 12 && h.tick % 20 === 0) { f.curHp -= 45; addDamage(f.x, f.y - 30, 45, '#ef4444'); }
-                if (h.type === 'Chitauri Laser' && h.tick % 16 === 0) { f.curHp -= 60; addDamage(f.x, f.y - 30, 60, '#38bdf8'); }
-                if (h.type === 'Quantum Rift' && h.tick % 45 === 0) { f.x = Math.random() * (canvas.width - 100) + 50; f.y = Math.random() * (canvas.height - 100) + 50; }
-            }
-        });
-    });
+    const stageId = document.getElementById('stageSelect').value;
+    tickStage(stageId);
 
     fighters.forEach(f => {
         if (f.curHp <= 0) return;
@@ -195,6 +296,8 @@ function update() {
         if (f.stunTimer > 0) f.stunTimer--;
         if (f.shieldTimer > 0) f.shieldTimer--;
         if (f.slowTimer > 0) f.slowTimer--;
+        if (f.stageBoostTimer > 0) f.stageBoostTimer--;
+        applyGravity(f, stageId);
         if (['wolverine', 'deadpool'].includes(f.id)) f.curHp = Math.min(f.maxHp, f.curHp + 1.5);
         if (f.stones.includes('Time Stone')) f.curHp = Math.min(f.maxHp, f.curHp + 3.0);
 
@@ -202,8 +305,8 @@ function update() {
             f.ultUsed = true; f.ultActive = true;
             f.dmg *= 1.45; f.speed *= 1.25;
             f.curHp = Math.min(f.maxHp, f.curHp + f.maxHp * 0.18);
-            triggerUltBanner(`${f.name}: ULTIMATE AWAKENED!`);
-            log(`⚡ ${f.name} unleashed their ULTIMATE!`, '#f5b041');
+            triggerUltBanner(`${f.name} — Ultimate`);
+            log(`${f.name} used Ultimate.`, '#f5b041');
             vfx.push({ type: 'RING', x: f.x, y: f.y, color: f.pal.e, maxR: 130, life: 18 });
         }
 
@@ -216,7 +319,7 @@ function update() {
                 if (cfg.dmg) f.dmg *= cfg.dmg;
                 if (cfg.spd) f.speed *= cfg.spd;
                 if (cfg.rng) f.range += cfg.rng;
-                log(`${f.name} claimed ${s.name}!`, '#f5b041');
+                log(`${f.name} picked up the ${s.name}.`, '#f5b041');
                 stones.splice(i, 1);
             }
         }
@@ -231,12 +334,24 @@ function update() {
 
         if (!target) return;
         f.dir = target.x >= f.x ? 1 : -1;
-        const dx = target.x - f.x, dy = target.y - f.y;
+        if (stagePickup && Math.hypot(f.x - stagePickup.x, f.y - stagePickup.y) < 38) {
+            stagePickup = null;
+            stagePickupCooldown = 420;
+            f.stageBoostTimer = 300;
+            f.curHp = Math.min(f.maxHp, f.curHp + f.maxHp * 0.1);
+            log(`${f.name} collected the energy cache.`, '#f0ad43');
+            vfx.push({ type: 'RING', x: f.x, y: f.y, color: '#f0ad43', maxR: 80, life: 18 });
+        }
+
+        const enemyDistance = best;
+        const pickupDistance = stagePickup ? Math.hypot(f.x - stagePickup.x, f.y - stagePickup.y) : Infinity;
+        const chasingPickup = stagePickup && pickupDistance + 64 < enemyDistance;
+        const moveTarget = chasingPickup ? stagePickup : target;
+        const dx = moveTarget.x - f.x, dy = moveTarget.y - f.y;
         const angle = Math.atan2(dy, dx);
         const preferredRange = Math.max(34, f.range * (f.range > 150 ? 0.84 : 0.7));
 
         if (f.stunTimer > 0) {
-            f.alt = Math.max(0, f.alt - 2);
             return;
         }
 
@@ -247,13 +362,14 @@ function update() {
             f.y += Math.sin(dodgeAngle) * dodgeSpeed;
         } else {
             let radial = 0;
-            if (best > preferredRange + 12) radial = 1;
+            if (chasingPickup) radial = pickupDistance > 38 ? 1 : 0;
+            else if (best > preferredRange + 12) radial = 1;
             else if (best < preferredRange - 14) radial = -0.72;
-            const strafe = best < f.range * 1.3 ? 0.58 : 0.24;
+            const strafe = chasingPickup ? 0.08 : (best < f.range * 1.3 ? 0.58 : 0.24);
             let moveX = Math.cos(angle) * radial - Math.sin(angle) * f.strafeDir * strafe;
             let moveY = Math.sin(angle) * radial + Math.cos(angle) * f.strafeDir * strafe;
             const magnitude = Math.hypot(moveX, moveY) || 1;
-            const movement = f.speed * (f.slowTimer > 0 ? 0.52 : 1);
+            const movement = f.speed * (f.slowTimer > 0 ? 0.52 : 1) * (f.stageBoostTimer > 0 ? 1.18 : 1);
             f.x += moveX / magnitude * movement;
             f.y += moveY / magnitude * movement;
             f.phase += 0.16;
@@ -262,13 +378,14 @@ function update() {
 
         f.x = Math.max(28, Math.min(canvas.width - 28, f.x));
         f.y = Math.max(canvas.height * 0.26, Math.min(canvas.height - 32, f.y));
-        if (['FLOAT', 'JET', 'GLIDE'].includes(f.move)) f.alt = 18 + Math.sin(f.phase * 0.5) * 3;
-        else if (f.move === 'ACROBAT') {
+        if (f.move === 'ACROBAT') {
             if (f.jumpCd > 0) f.jumpCd--;
-            if (f.alt <= 0 && f.jumpCd === 0 && best > 140) { f.velZ = 6.5; f.jumpCd = 55; }
-            if (f.velZ !== undefined) { f.alt += f.velZ; f.velZ -= 0.45; if (f.alt <= 0) { f.alt = 0; f.velZ = undefined; } }
-        } else f.alt = 0;
+            if (f.alt <= 0 && f.jumpCd === 0 && best > 140) { f.velZ = stageId === 'TITAN' ? 8.5 : 6.5; f.jumpCd = stageId === 'TITAN' ? 38 : 55; }
+        }
 
+        applyStageDynamics(f, stageId);
+        f.x = Math.max(28, Math.min(canvas.width - 28, f.x));
+        f.y = Math.max(canvas.height * 0.26, Math.min(canvas.height - 32, f.y));
         if (best <= Math.max(f.range + 28, f.special.radius) && f.specialCd <= 0) {
             executeSpecial(f, target, mode);
             f.specialCd = 245 + Math.random() * 45;
@@ -283,7 +400,7 @@ function update() {
 
     for (let i = fighters.length - 1; i >= 0; i--) {
         if (fighters[i].curHp <= 0) {
-            log(`${fighters[i].name} defeated!`, '#e62429');
+            log(`${fighters[i].name} was defeated.`, '#e62429');
             fighters.splice(i, 1); document.getElementById('count').textContent = fighters.length;
             if (mode === '1V1') updateDuelHud();
         }
@@ -291,7 +408,7 @@ function update() {
     if (mode === '1V1' && fighters.length < 2) {
         running = false;
         const start = document.getElementById('startBtn');
-        start.textContent = 'START FIGHT';
+        start.textContent = 'Start';
         start.style.background = '#bb3039';
     }
 }
@@ -316,7 +433,7 @@ function executeSpecial(attacker, target, mode) {
     const victims = enemies.filter(f =>
         f.uid === target.uid ||
         (splashKinds.includes(special.kind) && Math.hypot(f.x - target.x, f.y - target.y) <= special.radius)
-    );
+    ).filter(f => Math.abs(f.alt - attacker.alt) <= (special.kind === 'beam' || special.kind === 'volley' ? 100 : 68));
 
     if (special.kind === 'dash') {
         const distance = Math.hypot(target.x - attacker.x, target.y - attacker.y) || 1;
@@ -332,9 +449,9 @@ function executeSpecial(attacker, target, mode) {
     let totalDamage = 0;
     victims.forEach(victim => {
         if (victim.uid === target.uid && tryDodge(victim, attacker)) return;
-        const raw = attacker.dmg * special.power * (0.92 + Math.random() * 0.16);
+        const raw = attacker.dmg * (attacker.stageBoostTimer > 0 ? 1.2 : 1) * special.power * (0.92 + Math.random() * 0.16);
         const armor = attacker.atk === 'HEX' || attacker.stones.includes('Reality Stone') ? victim.armor * 0.2 : victim.armor;
-        const damage = Math.max(10, raw * (1 - armor)) * (victim.shieldTimer > 0 ? 0.58 : 1);
+        const damage = Math.max(10, raw * (1 - armor)) * (victim.shieldTimer > 0 ? 0.58 : 1) * stageDefenseFactor(victim);
         victim.curHp -= damage;
         totalDamage += damage;
         addDamage(victim.x, victim.y - victim.alt - 38, damage, attacker.pal.e);
@@ -353,18 +470,20 @@ function executeSpecial(attacker, target, mode) {
         vfx.push({ type: 'SLASH', x: target.x, y: target.y - target.alt - 20, dir: attacker.dir, color: attacker.pal.e, r: 30, life: 14 });
     }
     if (totalDamage > 0 || special.kind === 'guard') {
-        triggerUltBanner(`${attacker.name}: ${special.name}!`);
-        log(`${attacker.name} unleashed ${special.name}!`, '#f0ad43');
+        triggerUltBanner(`${attacker.name} — ${special.name}`);
+        log(`${attacker.name} used ${special.name}.`, '#f0ad43');
     }
 }
 
 function executeAttack(atk, def, mode) {
+    const ranged = ['BEAM', 'LIGHTNING', 'HEX', 'BOMB', 'WEB'].includes(atk.atk);
+    if (Math.abs(atk.alt - def.alt) > (ranged ? 100 : 36)) return;
     if (tryDodge(def, atk)) return;
-    let raw = atk.dmg * (0.9 + Math.random() * 0.2);
+    let raw = atk.dmg * (atk.stageBoostTimer > 0 ? 1.2 : 1) * (0.9 + Math.random() * 0.2);
     if (atk.id === 'hulk') raw *= (1 + (1 - atk.curHp / atk.maxHp) * 0.9);
     if (atk.id === 'magneto' && ['ironman', 'ultron', 'cap', 'wolverine', 'doom', 'colossus'].includes(def.id)) raw *= 1.45;
     const arm = (atk.atk === 'HEX' || atk.stones.includes('Reality Stone')) ? def.armor * 0.2 : def.armor;
-    const dmg = Math.max(12, raw * (1 - arm)) * (def.shieldTimer > 0 ? 0.58 : 1);
+    const dmg = Math.max(12, raw * (1 - arm)) * (def.shieldTimer > 0 ? 0.58 : 1) * stageDefenseFactor(def);
     def.curHp -= dmg;
     addDamage(def.x, def.y - def.alt - 35, dmg, atk.pal.e);
 
@@ -392,7 +511,7 @@ function executeAttack(atk, def, mode) {
         const aoe = ['SYPHON', 'LIGHTNING', 'HEX'].includes(atk.atk) ? 140 : 85;
         fighters.forEach(n => {
             if (n.uid !== def.uid && n.uid !== atk.uid && n.curHp > 0 && (mode === 'FFA' || n.team !== atk.team) && Math.hypot(n.x - def.x, n.y - def.y) < aoe) {
-                const splash = dmg * 0.6 * (n.shieldTimer > 0 ? 0.58 : 1); n.curHp -= splash;
+                const splash = dmg * 0.6 * (n.shieldTimer > 0 ? 0.58 : 1) * stageDefenseFactor(n); n.curHp -= splash;
                 addDamage(n.x, n.y - n.alt - 35, splash, atk.pal.e);
                 if (atk.atk === 'SYPHON') atk.curHp = Math.min(atk.maxHp, atk.curHp + splash * 0.25);
             }
@@ -404,6 +523,7 @@ function loop() {
     update();
     const stageId = document.getElementById('stageSelect').value;
     drawStageBackdrop(ctx, canvas.width, canvas.height, stageId);
+    drawStageFeatures(ctx, canvas.width, canvas.height, stageId, stageClock, stagePickup);
 
     const is1v1 = document.getElementById('gameMode').value === '1V1';
     if (is1v1) {
@@ -413,16 +533,10 @@ function loop() {
         ctx.setLineDash([]);
     }
 
-    hazards.forEach(h => {
-        ctx.fillStyle = h.type === 'Lava Pit' ? 'rgba(230,36,41,0.32)' : (h.type === 'Chitauri Laser' ? 'rgba(0,168,255,0.28)' : 'rgba(155,89,182,0.32)');
-        ctx.beginPath(); ctx.ellipse(h.x, h.y, h.r, h.r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.font = '700 9px "Montserrat"'; ctx.textAlign = 'center'; ctx.fillText(h.type.toUpperCase(), h.x, h.y + 3);
-    });
     stones.forEach(s => {
         const fy = s.y + Math.sin(Date.now() / 220) * 3;
         ctx.fillStyle = s.color; ctx.fillRect(s.x - 5, fy - 5, 10, 10);
-        ctx.fillStyle = '#fff'; ctx.font = '700 9px "Montserrat"'; ctx.textAlign = 'center'; ctx.fillText(s.name.replace(' Stone', '').toUpperCase(), s.x, fy - 9);
+        ctx.fillStyle = '#fff'; ctx.font = '700 9px "Montserrat"'; ctx.textAlign = 'center';         ctx.fillText(s.name.replace(' Stone', ''), s.x, fy - 9);
     });
 
     [...fighters].sort((a, b) => a.y - b.y).forEach(f => drawPixelSprite(ctx, f, running, is1v1));
