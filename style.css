@@ -869,7 +869,14 @@ select:hover { border-color: #66828f; }
 .super-status { color: #a6b1b5; font: 600 0.38rem var(--mono); white-space: nowrap; }
 .super-status.ready { color: #f4d15b; text-shadow: 0 0 8px rgba(255,209,77,0.5); }
 .core-inventory { display: flex; align-items: center; gap: 3px; }
-.core-chip { width: 9px; height: 9px; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 0 5px currentColor; }
+.core-chip {
+    width: 9px;
+    height: 12px;
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.7), 0 0 6px currentColor;
+}
+
 .core-chip.selected { outline: 1px solid #fff; outline-offset: 2px; }
 
 @media (max-width: 780px) {
