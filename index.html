@@ -58,6 +58,7 @@
                     <div class="hp-col">
                         <div class="hp-labels"><span id="p1Name">Choose a fighter</span><span id="p1Stocks">◆ ◆ ◆</span></div>
                         <div class="percent-line p1-percent"><strong id="p1Percent">0%</strong><span id="p1Power">Ready</span></div>
+                        <div id="p1Flight" class="flight-meter"><span>FLIGHT</span><i><b id="p1FlightFill"></b></i></div>
                     </div>
                 </div>
                 <div class="timer-box"><span>VS</span></div>
@@ -65,6 +66,7 @@
                     <div class="hp-col">
                         <div class="hp-labels"><span id="p2Stocks">◆ ◆ ◆</span><span id="p2Name">Choose a fighter</span></div>
                         <div class="percent-line p2-percent"><span id="p2Power">Ready</span><strong id="p2Percent">0%</strong></div>
+                        <div id="p2Flight" class="flight-meter flight-meter-right"><i><b id="p2FlightFill"></b></i><span>FLIGHT</span></div>
                     </div>
                     <div class="p-tag p2">P2</div>
                 </div>
@@ -83,7 +85,16 @@
         <aside class="drawer right">
             <section class="fighter-card" id="fighterCard">
                 <div class="panel-heading"><h2 id="profileName">Doctor Doom</h2><p id="profileTier">Tier S · God-Emperor</p></div>
-                <div class="signature-block"><span class="eyebrow">Power</span><strong id="profilePower">Infernal Siphon</strong><p id="profileDescription">Drains nearby opponents and restores Doom's health.</p></div>
+                <div id="standardPower" class="signature-block"><span class="eyebrow">Power</span><strong id="profilePower">Infernal Siphon</strong><p id="profileDescription">Drains nearby opponents and restores Doom's health.</p></div>
+                <div id="duelMoveKit" class="duel-move-kit" style="display:none;">
+                    <div class="move-kit-heading">Duel moves</div>
+                    <div class="move-kit-grid">
+                        <div class="move-kit-card"><span>NEUTRAL SPECIAL</span><strong id="duelNeutralName">Infernal Siphon</strong><p id="duelNeutralDescription"></p></div>
+                        <div class="move-kit-card"><span>SIDE SPECIAL</span><strong id="duelSideName"></strong><p id="duelSideDescription"></p></div>
+                        <div class="move-kit-card"><span>UP SPECIAL</span><strong id="duelUpName"></strong><p id="duelUpDescription"></p></div>
+                        <div class="move-kit-card"><span>DOWN SPECIAL</span><strong id="duelDownName"></strong><p id="duelDownDescription"></p></div>
+                    </div>
+                </div>
                 <div class="stat-list">
                     <div><span>Health</span><strong id="statHpValue">19,500</strong><i><b id="statHp" style="width:100%"></b></i></div>
                     <div><span>Damage</span><strong id="statDamageValue">550</strong><i><b id="statDamage" style="width:100%"></b></i></div>
