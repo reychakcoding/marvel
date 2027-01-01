@@ -892,6 +892,102 @@ function performDuelAttack(attacker, target) {
         vfx.push({ type: 'SLASH', x: target.x, y: target.y - 26, dir: attacker.dir, color: attacker.pal.e, r: 24, life: 10 });
     }
 }
+function performDuelSpecial(attacker, target, input) {
+    let moveType = 'neutral';
+    if (input.down) moveType = 'down';
+    else if (input.up) moveType = 'up';
+    else if (input.left || input.right) moveType = 'side';
+    if (attacker.specialCooldowns[moveType] > 0) return;
+    const move = attacker.duelMoveSet[moveType];
+    const side = input.left ? -1 : input.right ? 1 : attacker.dir;
+    attacker.lastDuelSpecial = move.name;
+    attacker.specialCooldowns[moveType] = move.cooldown;
+
+    const dx = target.x - attacker.x;
+    const dy = target.y - attacker.y;
+    if (moveType === 'up') {
+        const motion = getDuelUpMotion(attacker);
+        const trait = move.trait || 'standard';
+        attacker.upSpecialSide = side;
+        attacker.upSpecialVelocity = motion.velocity;
+        attacker.upSpecialDrift = motion.drift * (trait === 'carry' ? 1.45 : 1);
+        attacker.upSpecialFrames = 9;
+        attacker.velY = motion.velocity;
+        if (trait === 'recoil') attacker.velX = -side * 4.5;
+        if (trait === 'guard') {
+            attacker.duelGuardTimer = Math.max(attacker.duelGuardTimer, 24);
+            attacker.invulnerable = Math.max(attacker.invulnerable, 10);
+        } else {
+            attacker.invulnerable = Math.max(attacker.invulnerable, 5);
+        }
+        attacker.grounded = false;
+        addDuelUpEffect(attacker, 100);
+        if (Math.abs(dx) < 84 && Math.abs(dy) < 132) {
+            duelHit(attacker, target, 'up', side, move.damage, trait);
+        }
+    } else if (moveType === 'down') {
+        const trait = move.trait || 'slam';
+        if (trait === 'guard') {
+            attacker.duelGuardTimer = 105;
+            if (attacker.id === 'daredevil' || attacker.id === 'widow' || attacker.id === 'cap') {
+                attacker.duelCounterTimer = 90;
+            }
+            vfx.push({ type: 'DUEL_NEUTRAL', x: attacker.x, y: attacker.y - 35, color: attacker.pal.e, life: 24, maxLife: 24 });
+        } else {
+            if (!attacker.grounded) {
+                attacker.downSpecialFrames = 8;
+                attacker.downSpecialPending = { damage: move.damage, trait };
+                attacker.velY = Math.max(attacker.velY, 8.5);
+                vfx.push({ type: 'DUEL_DIVE', x: attacker.x, y: attacker.y - 20, color: attacker.pal.e, life: 15, maxLife: 15 });
+            } else {
+                if (Math.hypot(dx, dy) < (attacker.duelStats.ranged ? 150 : 126)) {
+                    duelHit(attacker, target, 'down', side, move.damage, trait === 'snare' ? 'snare' : null);
+                }
+            }
+            vfx.push({ type: 'DUEL_DOWN', x: attacker.x, y: attacker.y - 8, color: attacker.pal.e, life: 24, maxLife: 24 });
+        }
+    } else if (moveType === 'side') {
+        attacker.dir = side;
+        if (move.style === 'beam') {
+            const reach = move.reach;
+            const canHit = dx * side > 0 && Math.abs(dx) < reach && Math.abs(dy) < 120;
+            vfx.push({ type: 'SPECIAL_PROJECTILE', x1: attacker.x + side * 20, y1: attacker.y - 35, x2: attacker.x + side * reach, y2: attacker.y - 35, color: attacker.pal.e, life: 18, maxLife: 18 });
+            if (canHit) duelHit(attacker, target, 'side', side, move.damage, attacker.id === 'spidey_tasm' ? 'snare' : null);
+        } else {
+            const travel = Math.min(move.travel, Math.max(0, Math.abs(dx) - 48));
+            const fromX = attacker.x, fromY = attacker.y - 30;
+            attacker.x += side * travel;
+            attacker.lungeX = side * 14;
+            vfx.push({ type: 'DUEL_DASH', x1: fromX, y1: fromY, x2: attacker.x, y2: attacker.y - 30, color: attacker.pal.e, life: 18, maxLife: 18 });
+            const canHit = dx * side > 0 && Math.abs(dx) < attacker.duelStats.reach + travel && Math.abs(dy) < 100;
+            if (canHit) duelHit(attacker, target, 'side', side, move.damage);
+        }
+    } else {
+        const kind = attacker.special.kind;
+        let canHit = false;
+        if (kind === 'guard') {
+            attacker.duelGuardTimer = 120;
+            attacker.duelCounterTimer = 120;
+            vfx.push({ type: 'DUEL_NEUTRAL', x: attacker.x, y: attacker.y - 35, color: attacker.pal.e, life: 24, maxLife: 24 });
+        } else if (kind === 'beam' || kind === 'volley') {
+            const reach = attacker.duelStats.reach + 70;
+            canHit = dx * attacker.dir > 0 && Math.abs(dx) < reach && Math.abs(dy) < 120;
+            vfx.push({ type: 'SPECIAL_PROJECTILE', x1: attacker.x + attacker.dir * 20, y1: attacker.y - 40, x2: attacker.x + attacker.dir * reach, y2: attacker.y - 40, color: attacker.pal.e, life: 20, maxLife: 20 });
+        } else if (kind === 'dash') {
+            const travel = Math.min(100, Math.max(0, Math.abs(dx) - 48));
+            const fromX = attacker.x;
+            attacker.x += attacker.dir * travel;
+            attacker.lungeX = attacker.dir * 14;
+            canHit = Math.abs(dx) < 175 && Math.abs(dy) < 100;
+            vfx.push({ type: 'DUEL_DASH', x1: fromX, y1: attacker.y - 30, x2: attacker.x, y2: attacker.y - 30, color: attacker.pal.e, life: 18, maxLife: 18 });
+        } else {
+            const radius = kind === 'snare' ? 175 : 140;
+            canHit = Math.hypot(dx, dy) < radius;
+            vfx.push({ type: 'DUEL_NEUTRAL', x: attacker.x, y: attacker.y - 35, color: attacker.pal.e, life: 24, maxLife: 24 });
+        }
+        if (canHit) duelHit(attacker, target, 'neutral', attacker.dir, move.damage);
+    }
+}
 
 function performDuelCore(fighter, target) {
     if (!fighter.duelCores.length) return;
