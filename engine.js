@@ -1042,6 +1042,36 @@ function performDuelCore(fighter, target) {
     log(`${fighter.name} channeled the ${name}!`, stone.color);
     updateDuelHud();
 }
+function performDuelSuper(fighter, target) {
+    if (!fighter.superReady || target.invulnerable > 0) return;
+    const kit = getDuelSuperKit(fighter);
+    fighter.superReady = false;
+    triggerUltBanner(`${fighter.name} — ${kit.name}`);
+    log(`${fighter.name} unleashed ${kit.name}.`, fighter.pal.e);
+    const dx = target.x - fighter.x;
+    const dy = target.y - fighter.y;
+    const distance = Math.hypot(dx, dy);
+    const direction = dx >= 0 ? 1 : -1;
+    const range = kit.kind === 'beam' ? 510 : kit.kind === 'control' ? 340 : 285;
+    if (kit.kind === 'rush' && distance < 390) {
+        const fromX = fighter.x;
+        fighter.x = Math.max(canvas.width * 0.08, Math.min(canvas.width * 0.92, target.x - direction * 46));
+        fighter.lungeX = direction * 18;
+        vfx.push({ type: 'DUEL_DASH', x1: fromX, y1: fighter.y - 30, x2: fighter.x, y2: fighter.y - 30, color: fighter.pal.e, life: 26, maxLife: 26 });
+    }
+    if (distance <= range && Math.abs(dy) < (kit.kind === 'beam' ? 170 : 190)) {
+        if (kit.kind === 'slam') {
+            duelHit(fighter, target, 'down', direction, 25);
+            vfx.push({ type: 'DUEL_DOWN', x: target.x, y: target.y, color: fighter.pal.e, life: 28, maxLife: 28 });
+        } else {
+            if (kit.kind === 'control') target.stunTimer = Math.max(target.stunTimer, 12);
+            duelHit(fighter, target, 'neutral', direction, kit.kind === 'beam' ? 19 : kit.kind === 'rush' ? 22 : 21);
+        }
+    }
+    const style = kit.kind;
+    vfx.push({ type: 'DUEL_SUPER', x: target.x, y: target.y - 30, color: fighter.pal.e, accent: fighter.pal.s || '#ffffff', style, life: 38, maxLife: 38 });
+    if (kit.kind === 'slam') screenShake = Math.max(screenShake, 9);
+}
 
 function performInfinitySnap(snapper) {
     const victim = fighters.find(other => other.team !== snapper.team && other.stocks > 0);
