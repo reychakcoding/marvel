@@ -516,7 +516,7 @@ function drawPixelSprite(ctx, f, running, is1v1) {
         ctx.fillRect(bx - barW / 2 - 1, topY - 5, barW + 2, 5);
         ctx.fillStyle = health > 0.45 ? '#16a34a' : (health > 0.2 ? '#f59e0b' : '#e62429');
         ctx.fillRect(bx - barW / 2, topY - 4, barW * health, 3);
-        ctx.font = '700 10px "DM Sans", sans-serif';
+        ctx.font = '600 10px "Space Grotesk", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'alphabetic';
         ctx.shadowColor = '#080a0d';
