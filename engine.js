@@ -164,46 +164,67 @@ function getDuelUpMotion(fighter) {
 
 function getDuelMoveKit(character) {
     const stats = getDuelStats(character);
-    const sideName = stats.ranged ? 'Linebreaker Shot'
-        : stats.midrange ? (character.atk === 'WEB' ? 'Webline Swing' : 'Shield Ricochet')
-            : stats.heavy ? 'Breaker Rush'
-                : stats.agile ? 'Quickstep Strike' : 'Power Drive';
-    const upName = DUEL_UP_NAMES[character.id] || 'Rising Dash';
-    const downName = character.special.kind === 'guard' ? 'Guard Field'
-        : character.special.kind === 'snare' ? 'Binding Drop'
-            : character.special.kind === 'siphon' ? 'Siphon Slam'
-                : stats.ranged ? 'Ground Burst' : 'Impact Wave';
-    const downDescription = character.special.kind === 'guard' ? 'Brace behind a brief field that blocks incoming hits.'
-        : character.special.kind === 'snare' ? 'Drop a short-lived trap that locks down a nearby foe.'
-            : character.special.kind === 'siphon' ? 'Send a ground shockwave and recover a little damage.'
-                : stats.ranged ? 'Detonate a low blast to catch nearby opponents.'
-                    : 'Strike the floor and launch nearby opponents.';
+    const custom = character.duelKit || {};
+    const side = custom.side || {
+        name: stats.ranged ? 'Linebreaker Shot' : 'Power Drive',
+        desc: 'Drives forward with an advancing attack.',
+        style: stats.ranged ? 'beam' : 'dash',
+        reach: stats.reach,
+        travel: 80
+    };
+    const up = custom.up || {
+        name: DUEL_UP_NAMES[character.id] || 'Rising Dash',
+        desc: 'Launches upward with a character-specific trail.',
+        trait: 'standard'
+    };
+    const down = custom.down || {
+        name: 'Impact Wave',
+        desc: 'Strikes the floor and launches nearby opponents.',
+        trait: 'slam'
+    };
     return {
-        neutral: { name: character.special.name, description: character.special.description, damage: stats.neutralDamage, cooldown: character.special.kind === 'guard' ? 24 : 22 },
-        side: { name: sideName, damage: stats.sideDamage, cooldown: stats.ranged ? 22 : 18 },
-        up: { name: upName, damage: 3.8, cooldown: 24 },
-        down: { name: downName, damage: 6, cooldown: 22 },
-        sideDescription: stats.ranged ? 'Fire a quick shot down the chosen lane; longer reach, lighter launch.'
-            : stats.midrange ? 'Send a fast signature tool forward to control space.'
-                : stats.heavy ? 'Push into close range with a slower, heavier strike.'
-                    : stats.agile ? 'Slip forward with a fast, low-commitment attack.'
-                        : 'Drive forward with a balanced advancing hit.',
-        neutralDescription: character.special.kind === 'guard'
-            ? 'Set a brief guard that counters a nearby attack.'
-            : character.special.description,
-        upDescription: 'Launch upward with a character-specific trail. The recovery dash works offstage; flight does not.',
-        downDescription
+        neutral: {
+            name: character.special.name,
+            description: character.special.description,
+            damage: stats.neutralDamage,
+            cooldown: character.special.kind === 'guard' ? 24 : 22
+        },
+        side: {
+            name: side.name,
+            damage: stats.sideDamage,
+            cooldown: side.style === 'beam' ? 22 : 18,
+            style: side.style,
+            reach: side.reach || stats.reach + 35,
+            travel: side.travel || 84
+        },
+        up: {
+            name: up.name,
+            damage: 3.8,
+            cooldown: 24,
+            trait: up.trait || 'standard'
+        },
+        down: {
+            name: down.name,
+            damage: 6,
+            cooldown: 22,
+            trait: down.trait || 'slam'
+        },
+        neutralDescription: character.special.description,
+        sideDescription: side.desc,
+        upDescription: up.desc,
+        downDescription: down.desc
     };
 }
 
 function getDuelSuperKit(character) {
     const stats = getDuelStats(character);
-    if (stats.ranged) return { name: 'Long-range Breaker', kind: 'beam', style: getDuelFxStyle(character, 'up'), description: 'Fire a charged lane attack with extra reach and a heavy launch.' };
-    if (stats.heavy) return { name: 'Heavy Impact', kind: 'slam', style: getDuelFxStyle(character, 'up'), description: 'Drive a wide shockwave through the stage with a hard downward hit.' };
-    if (stats.agile) return { name: 'Momentum Chain', kind: 'rush', style: getDuelFxStyle(character, 'up'), description: 'Close distance in a fast combo and finish with a sharp launch.' };
-    if (stats.midrange) return { name: 'Reach Control', kind: 'control', style: getDuelFxStyle(character, 'up'), description: 'Catch a rival at midrange and briefly interrupt their movement.' };
-    return { name: 'Impact Surge', kind: 'area', style: getDuelFxStyle(character, 'up'), description: 'Release a broad close-range burst with strong knockback.' };
+    const customSuper = character.duelKit && character.duelKit.super;
+    const kind = customSuper ? customSuper.kind : (stats.ranged ? 'beam' : stats.heavy ? 'slam' : stats.agile ? 'rush' : stats.midrange ? 'control' : 'area');
+    const name = customSuper ? customSuper.name : 'Impact Surge';
+    const description = customSuper ? customSuper.desc : 'Releases a broad close-range burst with strong knockback.';
+    return { name, kind, style: getDuelFxStyle(character, 'up'), description };
 }
+
 
 function updateDuelMoveKit(character) {
     if (!character) return;
@@ -787,7 +808,7 @@ function startDuelExecution(attacker, defender, direction, styleOverride) {
     screenShake = Math.max(screenShake, 12);
 }
 
-function duelHit(attacker, defender, moveType, direction, damageOverride) {
+function duelHit(attacker, defender, moveType, direction, damageOverride, extraEffect = null) {
     if (defender.invulnerable > 0 || defender.stocks <= 0 || defender.koExecution) return false;
     if (defender.duelCounterTimer > 0 && Math.abs(attacker.x - defender.x) < 135) {
         defender.duelCounterTimer = 0;
@@ -817,7 +838,10 @@ function duelHit(attacker, defender, moveType, direction, damageOverride) {
     const moveForce = moveType === 'up' ? 0.7 : moveType === 'attack' ? 0.9 : 1.12;
     let launchX = horizontalDirection * 5.1 * impactScale * moveForce * itemForce / defender.duelStats.weight;
     let launchY = -Math.max(2.8, 4.3 * impactScale * moveForce / defender.duelStats.weight);
-    if (moveType === 'up') launchY = -6.4 * impactScale / defender.duelStats.weight;
+    if (moveType === 'up') {
+        const launchBonus = extraEffect === 'launch' ? 1.3 : 1;
+        launchY = -6.4 * impactScale * launchBonus / defender.duelStats.weight;
+    }
     if (moveType === 'down') launchY = -5.3 * impactScale / defender.duelStats.weight;
     if (defender.duelGuard) {
         defender.percent -= damage * 0.45;
@@ -825,9 +849,10 @@ function duelHit(attacker, defender, moveType, direction, damageOverride) {
         launchY *= 0.38;
         defender.shieldTimer = 8;
     } else {
-        defender.stunTimer = specialMove && attacker.special.kind === 'snare' ? 19 : 9;
+        const appliesSnare = (specialMove && attacker.special.kind === 'snare') || extraEffect === 'snare';
+        defender.stunTimer = appliesSnare ? 19 : 9;
     }
-    if (specialMove && attacker.special.kind === 'siphon') {
+    if ((specialMove && attacker.special.kind === 'siphon') || extraEffect === 'siphon') {
         attacker.percent = Math.max(0, attacker.percent - Math.min(2.5, damage * 0.35));
     }
     addDamage(defender.x, defender.y - 30, damage, attacker.pal.e);
@@ -847,27 +872,6 @@ function duelHit(attacker, defender, moveType, direction, damageOverride) {
     return true;
 }
 
-function performDuelAttack(attacker, target) {
-    if (attacker.cd > 0) return;
-    const { ranged, midrange, reach, attackCooldown } = attacker.duelStats;
-    const dx = target.x - attacker.x;
-    if (Math.abs(dx) > reach || Math.abs(target.y - attacker.y) > (ranged ? 125 : 88) || dx * attacker.dir < -8) {
-        attacker.cd = 12;
-        return;
-    }
-    if (duelHit(attacker, target, 'attack', attacker.dir)) {
-        attacker.cd = attackCooldown;
-        attacker.phase += 0.7;
-    } else {
-        attacker.cd = 8;
-    }
-    if (ranged || midrange) {
-        vfx.push({ type: 'SPECIAL_PROJECTILE', x1: attacker.x + attacker.dir * 15, y1: attacker.y - 34, x2: target.x, y2: target.y - 28, color: attacker.pal.e, life: 12, maxLife: 12 });
-    } else {
-        vfx.push({ type: 'SLASH', x: target.x, y: target.y - 26, dir: attacker.dir, color: attacker.pal.e, r: 24, life: 10 });
-    }
-}
-
 function performDuelSpecial(attacker, target, input) {
     let moveType = 'neutral';
     if (input.down) moveType = 'down';
@@ -883,41 +887,54 @@ function performDuelSpecial(attacker, target, input) {
     const dy = target.y - attacker.y;
     if (moveType === 'up') {
         const motion = getDuelUpMotion(attacker);
+        const trait = move.trait || 'standard';
         attacker.upSpecialSide = side;
         attacker.upSpecialVelocity = motion.velocity;
-        attacker.upSpecialDrift = motion.drift;
+        attacker.upSpecialDrift = motion.drift * (trait === 'carry' ? 1.45 : 1);
         attacker.upSpecialFrames = 9;
         attacker.velY = motion.velocity;
+        if (trait === 'recoil') attacker.velX = -side * 4.5;
+        if (trait === 'guard') {
+            attacker.duelGuardTimer = Math.max(attacker.duelGuardTimer, 24);
+            attacker.invulnerable = Math.max(attacker.invulnerable, 10);
+        } else {
+            attacker.invulnerable = Math.max(attacker.invulnerable, 5);
+        }
         attacker.grounded = false;
-        attacker.invulnerable = Math.max(attacker.invulnerable, 5);
         addDuelUpEffect(attacker, 100);
-        if (Math.abs(dx) < 78 && Math.abs(dy) < 128) duelHit(attacker, target, 'up', side, move.damage);
+        if (Math.abs(dx) < 84 && Math.abs(dy) < 132) {
+            duelHit(attacker, target, 'up', side, move.damage, trait);
+        }
     } else if (moveType === 'down') {
-        if (attacker.special.kind === 'guard') {
+        const trait = move.trait || 'slam';
+        if (trait === 'guard') {
             attacker.duelGuardTimer = 105;
+            if (attacker.id === 'daredevil' || attacker.id === 'widow' || attacker.id === 'cap') {
+                attacker.duelCounterTimer = 90;
+            }
             vfx.push({ type: 'DUEL_NEUTRAL', x: attacker.x, y: attacker.y - 35, color: attacker.pal.e, life: 24, maxLife: 24 });
         } else {
             if (!attacker.grounded) {
                 attacker.downSpecialFrames = 8;
-                attacker.downSpecialPending = { damage: move.damage };
+                attacker.downSpecialPending = { damage: move.damage, trait };
                 attacker.velY = Math.max(attacker.velY, 8.5);
                 vfx.push({ type: 'DUEL_DIVE', x: attacker.x, y: attacker.y - 20, color: attacker.pal.e, life: 15, maxLife: 15 });
             } else {
                 if (Math.hypot(dx, dy) < (attacker.duelStats.ranged ? 150 : 126)) {
-                    duelHit(attacker, target, 'down', side, move.damage);
+                    duelHit(attacker, target, 'down', side, move.damage, trait === 'snare' ? 'snare' : null);
                 }
             }
             vfx.push({ type: 'DUEL_DOWN', x: attacker.x, y: attacker.y - 8, color: attacker.pal.e, life: 24, maxLife: 24 });
         }
     } else if (moveType === 'side') {
         attacker.dir = side;
-        if (attacker.duelStats.ranged || attacker.duelStats.midrange) {
-            const reach = attacker.duelStats.reach + (attacker.duelStats.ranged ? 45 : 20);
+        if (move.style === 'beam') {
+            const reach = move.reach;
             const canHit = dx * side > 0 && Math.abs(dx) < reach && Math.abs(dy) < 120;
             vfx.push({ type: 'SPECIAL_PROJECTILE', x1: attacker.x + side * 20, y1: attacker.y - 35, x2: attacker.x + side * reach, y2: attacker.y - 35, color: attacker.pal.e, life: 18, maxLife: 18 });
-            if (canHit) duelHit(attacker, target, 'side', side, move.damage);
+            if (canHit) duelHit(attacker, target, 'side', side, move.damage, attacker.id === 'spidey_tasm' ? 'snare' : null);
         } else {
-            const travel = Math.min(attacker.duelStats.heavy ? 58 : 88, Math.max(0, Math.abs(dx) - 52));
+            const travel = Math.min(move.travel, Math.max(0, Math.abs(dx) - 48));
             const fromX = attacker.x, fromY = attacker.y - 30;
             attacker.x += side * travel;
             attacker.lungeX = side * 14;
@@ -932,7 +949,7 @@ function performDuelSpecial(attacker, target, input) {
             attacker.duelGuardTimer = 120;
             attacker.duelCounterTimer = 120;
             vfx.push({ type: 'DUEL_NEUTRAL', x: attacker.x, y: attacker.y - 35, color: attacker.pal.e, life: 24, maxLife: 24 });
-        } else if (attacker.duelStats.ranged || attacker.duelStats.midrange || kind === 'beam' || kind === 'volley') {
+        } else if (kind === 'beam' || kind === 'volley') {
             const reach = attacker.duelStats.reach + 70;
             canHit = dx * attacker.dir > 0 && Math.abs(dx) < reach && Math.abs(dy) < 120;
             vfx.push({ type: 'SPECIAL_PROJECTILE', x1: attacker.x + attacker.dir * 20, y1: attacker.y - 40, x2: attacker.x + attacker.dir * reach, y2: attacker.y - 40, color: attacker.pal.e, life: 20, maxLife: 20 });
@@ -950,7 +967,6 @@ function performDuelSpecial(attacker, target, input) {
         }
         if (canHit) duelHit(attacker, target, 'neutral', attacker.dir, move.damage);
     }
-
 }
 
 function performDuelCore(fighter, target) {
