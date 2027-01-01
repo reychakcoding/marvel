@@ -662,3 +662,86 @@ select:hover { border-color: #66828f; }
         animation-iteration-count: 1 !important;
     }
 }
+
+.duel-picker {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    margin: -4px 0 7px;
+}
+.pick-player {
+    min-height: 32px;
+    border: 1px solid #293943;
+    background: #101820;
+    color: #aab8bd;
+    font: 600 0.55rem var(--mono);
+    cursor: pointer;
+}
+.pick-player.active {
+    border-color: var(--gold);
+    background: rgba(229,185,105,0.12);
+    color: #f0d99f;
+}
+#pickP1.active { border-left: 2px solid var(--blue); }
+#pickP2.active { border-left: 2px solid var(--red); }
+
+.fight-hud {
+    top: auto;
+    bottom: 62px;
+    left: 5%;
+    right: 5%;
+    align-items: flex-end;
+    gap: 14px;
+}
+.fight-hud .hud-side {
+    align-items: center;
+    padding: 8px 12px;
+    border-color: rgba(126,157,170,0.24);
+    background: rgba(7,13,18,0.88);
+}
+.fight-hud .hud-side-right {
+    border-color: rgba(180,103,99,0.28);
+}
+.percent-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 1px;
+}
+.percent-line strong {
+    font: 700 2rem/1 'Space Grotesk', sans-serif;
+    letter-spacing: -0.07em;
+}
+.p1-percent strong { color: #79dfed; }
+.p2-percent strong { color: #ff887d; }
+.percent-line span {
+    overflow: hidden;
+    color: #a6b1b5;
+    font: 500 0.48rem var(--mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.hud-side-right .percent-line span { order: 1; }
+.hud-side-right .percent-line strong { order: 2; }
+.fight-hud .timer-box { margin-bottom: 15px; }
+.arena-prompt { max-width: 90%; }
+
+@media (max-width: 780px) {
+    .duel-picker { gap: 3px; }
+    .pick-player { min-height: 30px; font-size: 0.48rem; }
+    .fight-hud { bottom: 54px; left: 8px; right: 8px; gap: 4px; }
+    .fight-hud .hud-side { gap: 5px; padding: 6px 5px; }
+    .percent-line strong { font-size: 1.5rem; }
+    .percent-line span { font-size: 0.38rem; }
+    .fight-hud .timer-box { width: 26px; margin-bottom: 12px; }
+}
+
+@media (max-width: 580px) {
+    .fight-hud { bottom: 48px; }
+    .fight-hud .p-tag { width: 24px; height: 25px; }
+    .fight-hud .hp-labels { font-size: 0.5rem; }
+    .percent-line strong { font-size: 1.2rem; }
+    .percent-line span { max-width: 70px; }
+    .arena-prompt { bottom: 7px; padding: 6px 8px; font-size: 0.46rem; }
+}
