@@ -376,7 +376,7 @@ function drawCustomWeapon(ctx, f, handX, handY, p) {
 
 function drawPixelSprite(ctx, f, running, is1v1) {
     const grid = SHAPES[f.shape] || SHAPES.HERO;
-    const p = f.px * (is1v1 ? 1.85 : 1.0);
+    const p = f.px * (is1v1 ? 1.45 : 1.0);
     const bx = Math.round(f.x + f.lungeX);
     const by = Math.round(f.y + f.lungeY - f.alt);
     const totalH = grid.length * p;
