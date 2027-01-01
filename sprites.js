@@ -390,6 +390,19 @@ function drawPixelSprite(ctx, f, running, is1v1) {
 
     ctx.save();
 
+    if (is1v1 && (f.duelGuard || f.invulnerable > 0)) {
+        ctx.globalAlpha = f.duelGuard ? 0.3 : 0.16;
+        ctx.fillStyle = f.duelGuard ? '#8be9f5' : '#ffffff';
+        ctx.strokeStyle = f.duelGuard ? '#8be9f5' : '#d9f6ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(bx, startY + totalH * 0.52, totalW * 0.72, totalH * 0.62, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.82;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+
     const shadowWidth = totalW * (0.38 + Math.min(0.18, altitude / 420));
     const shadow = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, shadowWidth);
     shadow.addColorStop(0, `rgba(0,0,0,${0.46 - Math.min(0.2, altitude / 500)})`);
