@@ -94,13 +94,14 @@ const DUEL_UP_NAMES = {
     hawkeye: 'Trick Arrow Lift'
 };
 const DUEL_CORES = [
-    { name: 'Ember Core', short: 'E', color: '#ff744d', kind: 'ember' },
-    { name: 'Gale Core', short: 'G', color: '#53d8ed', kind: 'gale' },
-    { name: 'Bastion Core', short: 'B', color: '#a78bfa', kind: 'bastion' },
-    { name: 'Echo Core', short: 'Ec', color: '#e879f9', kind: 'echo' },
-    { name: 'Tide Core', short: 'T', color: '#4f9dff', kind: 'tide' },
-    { name: 'Anchor Core', short: 'A', color: '#d9a441', kind: 'anchor' }
+    { name: 'Power Stone', short: 'P', color: '#a855f7', kind: 'power' },
+    { name: 'Space Stone', short: 'Sp', color: '#38bdf8', kind: 'space' },
+    { name: 'Reality Stone', short: 'R', color: '#ef4444', kind: 'reality' },
+    { name: 'Soul Stone', short: 'So', color: '#f97316', kind: 'soul' },
+    { name: 'Time Stone', short: 'T', color: '#22c55e', kind: 'time' },
+    { name: 'Mind Stone', short: 'M', color: '#eab308', kind: 'mind' }
 ];
+
 const DUEL_CONTROLS = {
     TEAM_A: { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', attack: 'KeyF', special: 'KeyG', guard: 'KeyH', super: 'KeyR', coreNext: 'KeyC', coreUse: 'KeyV' },
     TEAM_B: { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', attack: 'Enter', special: 'ShiftRight', guard: 'ControlRight', super: 'KeyU', coreNext: 'KeyJ', coreUse: 'KeyK' }
@@ -973,74 +974,95 @@ function performDuelCore(fighter, target) {
     if (!fighter.duelCores.length) return;
     const index = Math.min(fighter.selectedCore, fighter.duelCores.length - 1);
     const name = fighter.duelCores[index];
-    const core = DUEL_CORES.find(candidate => candidate.name === name);
-    if (!core || (fighter.coreCooldowns[name] || 0) > 0) return;
+    const stone = DUEL_CORES.find(candidate => candidate.name === name);
+    if (!stone || (fighter.coreCooldowns[name] || 0) > 0) return;
     const direction = target.x >= fighter.x ? 1 : -1;
     const originX = fighter.x, originY = fighter.y - 30;
     fighter.coreCooldowns[name] = 540;
 
-    if (core.kind === 'ember') {
+    if (stone.kind === 'power') {
         fighter.coreDamageTimer = 420;
-        vfx.push({ type: 'DUEL_SUPER', x: originX, y: originY, color: core.color, accent: '#fff0d6', style: 'area', life: 24, maxLife: 24 });
-    } else if (core.kind === 'gale') {
-        fighter.velX = direction * 8.5;
-        fighter.invulnerable = Math.max(fighter.invulnerable, 10);
-        vfx.push({ type: 'DUEL_DASH', x1: originX, y1: originY, x2: fighter.x + direction * 54, y2: originY, color: core.color, life: 18, maxLife: 18 });
-    } else if (core.kind === 'bastion') {
-        fighter.shieldTimer = Math.max(fighter.shieldTimer, 180);
-        vfx.push({ type: 'DUEL_SUPER', x: originX, y: originY, color: core.color, accent: '#ffffff', style: 'control', life: 26, maxLife: 26 });
-    } else if (core.kind === 'echo') {
-        fighter.invulnerable = Math.max(fighter.invulnerable, 18);
-        fighter.velX = direction * 6.5;
-        vfx.push({ type: 'DUEL_DASH', x1: originX - direction * 26, y1: originY, x2: originX + direction * 26, y2: originY, color: core.color, life: 22, maxLife: 22 });
-    } else if (core.kind === 'tide') {
-        fighter.percent = Math.max(0, fighter.percent - 24);
-        vfx.push({ type: 'DUEL_SUPER', x: originX, y: originY, color: core.color, accent: '#e8f7ff', style: 'control', life: 26, maxLife: 26 });
-    } else if (core.kind === 'anchor') {
-        if (fighter.grounded) {
-            if (Math.hypot(target.x - fighter.x, target.y - fighter.y) < 170) duelHit(fighter, target, 'down', direction, 9);
-            vfx.push({ type: 'DUEL_DOWN', x: fighter.x, y: fighter.y, color: core.color, life: 28, maxLife: 28 });
+        fighter.itemKnockbackTimer = Math.max(fighter.itemKnockbackTimer, 420);
+        vfx.push({ type: 'DUEL_SUPER', x: originX, y: originY, color: stone.color, accent: '#f3e8ff', style: 'area', life: 26, maxLife: 26 });
+    } else if (stone.kind === 'space') {
+        const destX = Math.max(canvas.width * 0.14, Math.min(canvas.width * 0.86, target.x + direction * 54));
+        fighter.x = destX;
+        fighter.y = Math.min(duelFloorY(), target.y);
+        fighter.velY = 0;
+        fighter.dir = -direction;
+        fighter.invulnerable = Math.max(fighter.invulnerable, 16);
+        vfx.push({ type: 'DUEL_DASH', x1: originX, y1: originY, x2: fighter.x, y2: fighter.y - 30, color: stone.color, life: 22, maxLife: 22 });
+        vfx.push({ type: 'DUEL_NEUTRAL', x: fighter.x, y: fighter.y - 30, color: stone.color, life: 20, maxLife: 20 });
+    } else if (stone.kind === 'reality') {
+        fighter.shieldTimer = Math.max(fighter.shieldTimer, 220);
+        target.duelGuardTimer = 0;
+        target.shieldTimer = 0;
+        vfx.push({ type: 'DUEL_SUPER', x: originX, y: originY, color: stone.color, accent: '#fee2e2', style: 'control', life: 26, maxLife: 26 });
+    } else if (stone.kind === 'soul') {
+        if (Math.hypot(target.x - fighter.x, target.y - fighter.y) < 220) {
+            fighter.percent = Math.max(0, fighter.percent - 15);
+            target.percent += 15;
+            addDamage(target.x, target.y - 34, 15, stone.color);
+            vfx.push({ type: 'SPECIAL_PROJECTILE', x1: target.x, y1: target.y - 30, x2: originX, y2: originY, color: stone.color, life: 20, maxLife: 20 });
         } else {
-            fighter.downSpecialFrames = 10;
-            fighter.downSpecialPending = { damage: 9 };
-            fighter.velY = Math.max(fighter.velY, 8.5);
-            vfx.push({ type: 'DUEL_DIVE', x: fighter.x, y: fighter.y - 20, color: core.color, life: 20, maxLife: 20 });
+            fighter.percent = Math.max(0, fighter.percent - 12);
+            vfx.push({ type: 'DUEL_NEUTRAL', x: originX, y: originY, color: stone.color, life: 22, maxLife: 22 });
         }
+    } else if (stone.kind === 'time') {
+        fighter.percent = Math.max(0, fighter.percent - 30);
+        Object.keys(fighter.specialCooldowns).forEach(move => { fighter.specialCooldowns[move] = 0; });
+        vfx.push({ type: 'DUEL_SUPER', x: originX, y: originY, color: stone.color, accent: '#dcfce7', style: 'control', life: 28, maxLife: 28 });
+    } else if (stone.kind === 'mind') {
+        if (Math.hypot(target.x - fighter.x, target.y - fighter.y) < 210) {
+            target.stunTimer = Math.max(target.stunTimer, 42);
+            duelHit(fighter, target, 'neutral', direction, 8);
+        }
+        vfx.push({ type: 'DUEL_NEUTRAL', x: originX, y: originY, color: stone.color, life: 26, maxLife: 26 });
     }
 
-    log(`${fighter.name} activated the ${name}.`, core.color);
+    log(`${fighter.name} channeled the ${name}!`, stone.color);
     updateDuelHud();
 }
 
-function performDuelSuper(fighter, target) {
-    if (!fighter.superReady || target.invulnerable > 0) return;
-    const kit = getDuelSuperKit(fighter);
-    fighter.superReady = false;
-    triggerUltBanner(`${fighter.name} — ${kit.name}`);
-    log(`${fighter.name} unleashed ${kit.name}.`, fighter.pal.e);
-    const dx = target.x - fighter.x;
-    const dy = target.y - fighter.y;
-    const distance = Math.hypot(dx, dy);
-    const direction = dx >= 0 ? 1 : -1;
-    const range = kit.kind === 'beam' ? 510 : kit.kind === 'control' ? 340 : 285;
-    if (kit.kind === 'rush' && distance < 390) {
-        const fromX = fighter.x;
-        fighter.x = Math.max(canvas.width * 0.08, Math.min(canvas.width * 0.92, target.x - direction * 46));
-        fighter.lungeX = direction * 18;
-        vfx.push({ type: 'DUEL_DASH', x1: fromX, y1: fighter.y - 30, x2: fighter.x, y2: fighter.y - 30, color: fighter.pal.e, life: 26, maxLife: 26 });
-    }
-    if (distance <= range && Math.abs(dy) < (kit.kind === 'beam' ? 170 : 190)) {
-        if (kit.kind === 'slam') {
-            duelHit(fighter, target, 'down', direction, 25);
-            vfx.push({ type: 'DUEL_DOWN', x: target.x, y: target.y, color: fighter.pal.e, life: 28, maxLife: 28 });
-        } else {
-            if (kit.kind === 'control') target.stunTimer = Math.max(target.stunTimer, 12);
-            duelHit(fighter, target, 'neutral', direction, kit.kind === 'beam' ? 19 : kit.kind === 'rush' ? 22 : 21);
+function performInfinitySnap(snapper) {
+    const victim = fighters.find(other => other.team !== snapper.team && other.stocks > 0);
+    snapper.duelCores = [];
+    snapper.coreCooldowns = {};
+    snapper.selectedCore = 0;
+    snapper.invulnerable = Math.max(snapper.invulnerable, 50);
+    screenShake = Math.max(screenShake, 22);
+    triggerUltBanner(`${snapper.name} — INFINITY SNAP!`);
+    log(`${snapper.name} assembled all 6 Infinity Stones and SNAPPED!`, '#facc15');
+
+    const dustMotes = [];
+    if (victim) {
+        for (let i = 0; i < 42; i++) {
+            dustMotes.push({
+                x: victim.x + (Math.random() - 0.5) * 34,
+                y: victim.y - Math.random() * 58,
+                vx: (Math.random() - 0.25) * 2.6,
+                vy: -0.6 - Math.random() * 2.2,
+                size: 2 + Math.random() * 3,
+                color: i % 3 === 0 ? '#facc15' : (i % 2 === 0 ? '#a855f7' : '#94a3b8')
+            });
         }
     }
-    const style = kit.kind;
-    vfx.push({ type: 'DUEL_SUPER', x: target.x, y: target.y - 30, color: fighter.pal.e, accent: fighter.pal.s || '#ffffff', style, life: 38, maxLife: 38 });
-    if (kit.kind === 'slam') screenShake = Math.max(screenShake, 9);
+
+    vfx.push({
+        type: 'DUEL_SNAP',
+        x: snapper.x,
+        y: snapper.y - 34,
+        tx: victim ? victim.x : canvas.width / 2,
+        ty: victim ? victim.y - 32 : duelFloorY() - 32,
+        motes: dustMotes,
+        life: 52,
+        maxLife: 52
+    });
+
+    if (victim) {
+        loseDuelStock(victim);
+    }
+    updateDuelHud();
 }
 
 function tickDuelItems() {
@@ -1055,21 +1077,21 @@ function tickDuelItems() {
         duelItemCooldown = 420 + Math.floor(Math.random() * 300);
     }
     if (duelCoreCooldown > 0) duelCoreCooldown--;
-    if (duelCoreCooldown <= 0 && !duelItems.some(item => item.type === 'CORE')) {
+    if (duelCoreCooldown <= 0 && duelItems.filter(item => item.type === 'CORE').length < 2) {
         const claimed = new Set([
             ...fighters.flatMap(fighter => fighter.duelCores || []),
             ...duelItems.filter(item => item.type === 'CORE').map(item => item.core)
         ]);
-        const available = DUEL_CORES.filter(core => !claimed.has(core.name));
+        const available = DUEL_CORES.filter(stone => !claimed.has(stone.name));
         if (available.length) {
-            const core = available[Math.floor(Math.random() * available.length)];
+            const stone = available[Math.floor(Math.random() * available.length)];
             duelItems.push({
-                type: 'CORE', core: core.name, color: core.color,
+                type: 'CORE', core: stone.name, color: stone.color,
                 x: canvas.width * (0.2 + Math.random() * 0.6),
                 y: -24, vy: 1.15, landed: false
             });
         }
-        duelCoreCooldown = 420 + Math.floor(Math.random() * 240);
+        duelCoreCooldown = 360 + Math.floor(Math.random() * 210);
     }
     if (duelSuperCooldown > 0) duelSuperCooldown--;
     if (duelSuperCooldown <= 0 &&
@@ -1104,7 +1126,13 @@ function tickDuelItems() {
         if (item.type === 'CORE') {
             collector.duelCores.push(item.core);
             collector.selectedCore = collector.duelCores.length - 1;
-            log(`${collector.name} collected the ${item.core}.`, item.color);
+            log(`${collector.name} claimed the ${item.core} (${collector.duelCores.length}/6).`, item.color);
+            vfx.push({ type: 'RING', x: item.x, y: item.y, color: item.color, maxR: 62, life: 16 });
+            duelItems.splice(i, 1);
+            if (collector.duelCores.length >= 6) {
+                performInfinitySnap(collector);
+            }
+            continue;
         } else if (item.type === 'SUPER') {
             collector.superReady = true;
             log(`${collector.name} caught a Super Orb. ${getDuelSuperKit(collector).name} is ready.`, '#f4d15b');
@@ -1124,19 +1152,19 @@ function loseDuelStock(fighter) {
     if (fighter.stocks > 0 && fighter.duelCores.length) {
         const dropX = Math.max(26, Math.min(canvas.width - 26, fighter.x));
         const dropY = Math.max(36, Math.min(duelFloorY() - 24, fighter.y));
-        fighter.duelCores.forEach((coreName, index) => {
-            const core = DUEL_CORES.find(candidate => candidate.name === coreName);
-            if (!core) return;
+        fighter.duelCores.forEach((stoneName, index) => {
+            const stone = DUEL_CORES.find(candidate => candidate.name === stoneName);
+            if (!stone) return;
             duelItems.push({
-                type: 'CORE', core: coreName, color: core.color,
-                x: Math.max(22, Math.min(canvas.width - 22, dropX + (index - 2.5) * 13)),
-                y: dropY, vy: -1.6, landed: false
+                type: 'CORE', core: stoneName, color: stone.color,
+                x: Math.max(22, Math.min(canvas.width - 22, dropX + (index - 2.5) * 14)),
+                y: dropY, vy: -1.8, landed: false
             });
         });
         fighter.duelCores = [];
         fighter.coreCooldowns = {};
         fighter.selectedCore = 0;
-        log(`${fighter.name} dropped every carried Core on stock loss.`, '#e8b866');
+        log(`${fighter.name} scattered their Infinity Stones on KO!`, '#e8b866');
     }
     if (fighter.stocks > 0) {
         fighter.percent = 0;
@@ -1400,7 +1428,7 @@ function drawDuelItems(context) {
         context.save();
         context.translate(item.x, item.y);
         context.scale(pulse, pulse);
-        context.shadowBlur = 16;
+        context.shadowBlur = 18;
         context.shadowColor = color;
         if (item.type === 'SUPER') {
             const rainbow = context.createLinearGradient(-14, -14, 14, 14);
@@ -1414,14 +1442,22 @@ function drawDuelItems(context) {
             context.fillStyle = '#ffffff'; context.font = '700 10px "IBM Plex Mono", monospace';
             context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillText('S', 0, 0);
         } else if (item.type === 'CORE') {
-            context.rotate(Math.PI / 4);
             context.fillStyle = color;
-            context.fillRect(-9, -9, 18, 18);
+            context.beginPath();
+            context.ellipse(0, 0, 8.5, 11.5, 0, 0, Math.PI * 2);
+            context.fill();
+
             context.shadowBlur = 0;
-            context.strokeStyle = '#ffffff'; context.lineWidth = 1.5;
-            context.strokeRect(-9, -9, 18, 18);
-            context.fillStyle = 'rgba(255,255,255,0.72)';
-            context.fillRect(-3, -7, 3, 5);
+            context.strokeStyle = 'rgba(255,255,255,0.65)';
+            context.lineWidth = 1.2;
+            context.beginPath();
+            context.ellipse(0, 0, 5, 7.5, 0, 0, Math.PI * 2);
+            context.stroke();
+
+            context.fillStyle = 'rgba(255,255,255,0.88)';
+            context.beginPath();
+            context.ellipse(-2.5, -4, 2, 3.5, -0.35, 0, Math.PI * 2);
+            context.fill();
         } else {
             context.fillStyle = '#121820';
             context.fillRect(-12, -12, 24, 24);
@@ -1438,6 +1474,7 @@ function drawDuelItems(context) {
         context.restore();
     });
 }
+
 
 function addDamage(x, y, dmg, color = '#fff') {
     floaters.push({ x: x + (Math.random() * 14 - 7), y, text: Math.round(dmg), color, life: 26 });
@@ -1997,6 +2034,66 @@ function drawDuelSuperEffect(context, effect, progress) {
     }
     context.restore();
 }
+function drawDuelSnapEffect(context, effect, progress) {
+    const stoneColors = ['#a855f7', '#38bdf8', '#ef4444', '#f97316', '#22c55e', '#eab308'];
+    context.save();
+
+    if (progress < 0.24) {
+        const flashAlpha = (1 - progress / 0.24) * 0.55;
+        context.fillStyle = `rgba(255, 248, 214, ${flashAlpha})`;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    const orbitRadius = (1 - Math.min(1, progress * 1.6)) * 56 + 10;
+    stoneColors.forEach((color, idx) => {
+        const angle = progress * 9 + (idx * Math.PI * 2) / 6;
+        const sx = effect.x + Math.cos(angle) * orbitRadius;
+        const sy = effect.y + Math.sin(angle) * (orbitRadius * 0.65);
+
+        context.strokeStyle = color;
+        context.shadowBlur = 16;
+        context.shadowColor = color;
+        context.lineWidth = 3.5 * (1 - progress * 0.6);
+        context.beginPath();
+        context.moveTo(sx, sy);
+        context.quadraticCurveTo(
+            (sx + effect.tx) * 0.5 + Math.sin(angle * 2) * 35,
+            (sy + effect.ty) * 0.5 - 45,
+            effect.tx,
+            effect.ty
+        );
+        context.stroke();
+
+        context.fillStyle = '#ffffff';
+        context.beginPath();
+        context.arc(sx, sy, 4 * (1 - progress * 0.4), 0, Math.PI * 2);
+        context.fill();
+    });
+
+    const shockR = 14 + progress * 240;
+    context.strokeStyle = '#facc15';
+    context.shadowColor = '#facc15';
+    context.shadowBlur = 24;
+    context.lineWidth = 5 * (1 - progress);
+    context.beginPath();
+    context.arc(effect.x, effect.y, shockR, 0, Math.PI * 2);
+    context.stroke();
+
+    if (effect.motes) {
+        effect.motes.forEach(mote => {
+            mote.x += mote.vx;
+            mote.y += mote.vy;
+            mote.vx *= 0.98;
+            context.globalAlpha = Math.max(0, 1 - progress * 1.15);
+            context.fillStyle = mote.color;
+            context.shadowColor = mote.color;
+            context.shadowBlur = 8;
+            context.fillRect(mote.x, mote.y, mote.size, mote.size);
+        });
+    }
+
+    context.restore();
+}
 
 function loop() {
     update();
@@ -2108,6 +2205,11 @@ function loop() {
             drawDuelSuperEffect(ctx, v, progress);
         }
         else if (v.type === 'DUEL_KO_TRAIL') drawDuelKoTrail(ctx, v);
+                else if (v.type === 'DUEL_SNAP') {
+            const progress = 1 - v.life / v.maxLife;
+            drawDuelSnapEffect(ctx, v, progress);
+        }
+    
         else { ctx.strokeStyle = v.color; ctx.lineWidth = v.w; ctx.beginPath(); ctx.moveTo(v.x1, v.y1); ctx.lineTo(v.x2, v.y2); ctx.stroke(); }
         ctx.restore(); v.life--; if (v.life <= 0) vfx.splice(i, 1);
     }
