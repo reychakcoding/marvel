@@ -5,7 +5,14 @@ let running = false;
 let activeDuelTeam = 'TEAM_A';
 let matchOver = false;
 let duelItemCooldown = 300;
+let duelCoreCooldown = 360;
+let duelSuperCooldown = 660;
+let duelStageLocked = false;
 let screenShake = 0;
+const duelPlayerSettings = {
+    TEAM_A: { control: 'HUMAN', level: '5' },
+    TEAM_B: { control: 'CPU', level: 'ADAPTIVE' }
+};
 const pressedKeys = new Set();
 const justPressedKeys = new Set();
 const DUEL_STOCKS = 3;
@@ -86,10 +93,19 @@ const DUEL_UP_NAMES = {
     widow: "Widow's Vault",
     hawkeye: 'Trick Arrow Lift'
 };
+const DUEL_CORES = [
+    { name: 'Ember Core', short: 'E', color: '#ff744d', kind: 'ember' },
+    { name: 'Gale Core', short: 'G', color: '#53d8ed', kind: 'gale' },
+    { name: 'Bastion Core', short: 'B', color: '#a78bfa', kind: 'bastion' },
+    { name: 'Echo Core', short: 'Ec', color: '#e879f9', kind: 'echo' },
+    { name: 'Tide Core', short: 'T', color: '#4f9dff', kind: 'tide' },
+    { name: 'Anchor Core', short: 'A', color: '#d9a441', kind: 'anchor' }
+];
 const DUEL_CONTROLS = {
-    TEAM_A: { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', attack: 'KeyF', special: 'KeyG', guard: 'KeyH' },
-    TEAM_B: { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', attack: 'Enter', special: 'ShiftRight', guard: 'ControlRight' }
+    TEAM_A: { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', attack: 'KeyF', special: 'KeyG', guard: 'KeyH', super: 'KeyR', coreNext: 'KeyC', coreUse: 'KeyV' },
+    TEAM_B: { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', attack: 'Enter', special: 'ShiftRight', guard: 'ControlRight', super: 'KeyU', coreNext: 'KeyJ', coreUse: 'KeyK' }
 };
+const DUEL_KEYS = new Set(Object.values(DUEL_CONTROLS).flatMap(controls => Object.values(controls)));
 let selected = { type: 'CHAR', id: 'doom', name: 'Doctor Doom' };
 let selectedCharacterId = 'doom';
 let stageClock = 0, stagePickup = null, stagePickupCooldown = 150;
@@ -180,9 +196,19 @@ function getDuelMoveKit(character) {
     };
 }
 
+function getDuelSuperKit(character) {
+    const stats = getDuelStats(character);
+    if (stats.ranged) return { name: 'Long-range Breaker', kind: 'beam', style: getDuelFxStyle(character, 'up'), description: 'Fire a charged lane attack with extra reach and a heavy launch.' };
+    if (stats.heavy) return { name: 'Heavy Impact', kind: 'slam', style: getDuelFxStyle(character, 'up'), description: 'Drive a wide shockwave through the stage with a hard downward hit.' };
+    if (stats.agile) return { name: 'Momentum Chain', kind: 'rush', style: getDuelFxStyle(character, 'up'), description: 'Close distance in a fast combo and finish with a sharp launch.' };
+    if (stats.midrange) return { name: 'Reach Control', kind: 'control', style: getDuelFxStyle(character, 'up'), description: 'Catch a rival at midrange and briefly interrupt their movement.' };
+    return { name: 'Impact Surge', kind: 'area', style: getDuelFxStyle(character, 'up'), description: 'Release a broad close-range burst with strong knockback.' };
+}
+
 function updateDuelMoveKit(character) {
     if (!character) return;
     const kit = getDuelMoveKit(character);
+    const superKit = getDuelSuperKit(character);
     document.getElementById('duelNeutralName').textContent = kit.neutral.name;
     document.getElementById('duelNeutralDescription').textContent = kit.neutralDescription;
     document.getElementById('duelSideName').textContent = kit.side.name;
@@ -191,11 +217,23 @@ function updateDuelMoveKit(character) {
     document.getElementById('duelUpDescription').textContent = kit.upDescription;
     document.getElementById('duelDownName').textContent = kit.down.name;
     document.getElementById('duelDownDescription').textContent = kit.downDescription;
+    document.getElementById('duelSuperName').textContent = superKit.name;
+    document.getElementById('duelSuperDescription').textContent = superKit.description;
 }
 
 function resize() {
-    canvas.width = canvas.parentElement.clientWidth;
+    const arenaWidth = canvas.parentElement.clientWidth;
+    const savedWidth = Number(canvas.dataset.stageWidth) || arenaWidth;
+    canvas.width = duelStageLocked ? Math.min(savedWidth, arenaWidth) : arenaWidth;
     canvas.height = canvas.parentElement.clientHeight;
+    canvas.style.width = duelStageLocked ? `${canvas.width}px` : '';
+}
+
+function setDuelStageLocked(locked) {
+    if (locked && !duelStageLocked) canvas.dataset.stageWidth = String(canvas.width);
+    duelStageLocked = locked;
+    if (!locked) delete canvas.dataset.stageWidth;
+    resize();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -206,6 +244,7 @@ document.getElementById('toggleSidebar').onclick = () => {
 };
 if (window.matchMedia('(max-width: 580px)').matches) {
     document.getElementById('sidebar').classList.add('collapsed');
+    setTimeout(resize, 210);
 }
 
 const rosterDiv = document.getElementById('roster');
@@ -336,7 +375,7 @@ document.getElementById('gameMode').onchange = e => {
     }
     document.getElementById('arenaMode').textContent = e.target.options[e.target.selectedIndex].text;
     document.getElementById('stageHint').textContent = m === '1V1'
-        ? 'P1: WASD · F attack · G special · H guard / air dodge  |  P2: Arrows · Enter attack · Right Shift special · Right Ctrl guard / air dodge'
+        ? 'Recover with Up Special. Full duel controls are listed beside the roster.'
         : 'Choose a fighter and click the arena to place them.';
 };
 document.getElementById('pickP1').onclick = () => setDuelPicker('TEAM_A');
@@ -352,11 +391,53 @@ function setDuelPicker(team) {
     activeDuelTeam = team;
     document.getElementById('pickP1').classList.toggle('active', team === 'TEAM_A');
     document.getElementById('pickP2').classList.toggle('active', team === 'TEAM_B');
+    document.getElementById('randomFighter').textContent = `Random fighter for ${team === 'TEAM_A' ? 'P1' : 'P2'}`;
 }
 
+function updateDuelSlotSettings(team) {
+    const prefix = team === 'TEAM_A' ? 'p1' : 'p2';
+    const control = document.getElementById(`${prefix}ControlType`).value;
+    const level = document.getElementById(`${prefix}CpuLevel`).value;
+    duelPlayerSettings[team] = { control, level };
+    document.getElementById(`${prefix}CpuLevel`).hidden = control !== 'CPU';
+    updateDuelHud();
+}
+
+['TEAM_A', 'TEAM_B'].forEach(team => {
+    const prefix = team === 'TEAM_A' ? 'p1' : 'p2';
+    const control = document.getElementById(`${prefix}ControlType`);
+    const level = document.getElementById(`${prefix}CpuLevel`);
+    control.value = duelPlayerSettings[team].control;
+    level.value = duelPlayerSettings[team].level;
+    control.onchange = () => updateDuelSlotSettings(team);
+    level.onchange = () => updateDuelSlotSettings(team);
+    updateDuelSlotSettings(team);
+});
+
+document.getElementById('randomFighter').onclick = () => {
+    if (running) {
+        log('Pause the match before changing fighters.', '#f0ad43');
+        return;
+    }
+    const character = CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)];
+    document.querySelectorAll('.char-card').forEach(card => {
+        card.classList.toggle('selected', card.querySelector('.c-title').textContent === character.name);
+    });
+    pickItem('CHAR', character.id, character.name);
+    if (document.getElementById('gameMode').value === '1V1') assignDuelFighter(character, activeDuelTeam);
+};
+
+document.getElementById('toggleFighterPanel').onclick = event => {
+    const main = document.querySelector('.main');
+    const closed = main.classList.toggle('fighter-panel-closed');
+    event.currentTarget.setAttribute('aria-expanded', String(!closed));
+    event.currentTarget.textContent = closed ? 'Show fighter panel' : 'Hide fighter panel';
+    setDuelStageLocked(closed);
+    setTimeout(resize, 210);
+};
+
 window.addEventListener('keydown', event => {
-    const duelKeys = new Set(Object.values(DUEL_CONTROLS).flatMap(controls => Object.values(controls)));
-    if (document.getElementById('gameMode').value === '1V1' && duelKeys.has(event.code)) {
+    if (document.getElementById('gameMode').value === '1V1' && DUEL_KEYS.has(event.code)) {
         event.preventDefault();
         if (!pressedKeys.has(event.code)) justPressedKeys.add(event.code);
         pressedKeys.add(event.code);
@@ -378,6 +459,14 @@ function log(text, color = '#f8fafc') {
     if (box.children.length > 50) box.removeChild(box.firstChild);
 }
 document.getElementById('gameMode').dispatchEvent(new Event('change'));
+document.getElementById('gameMode').addEventListener('change', event => {
+    if (event.target.value !== '1V1') {
+        document.querySelector('.main').classList.remove('fighter-panel-closed');
+        setDuelStageLocked(false);
+        document.getElementById('toggleFighterPanel').hidden = true;
+        document.getElementById('arenaPrompt').hidden = false;
+    }
+});
 
 function triggerUltBanner(text) {
     const b = document.getElementById('ultBanner');
@@ -408,7 +497,9 @@ function assignDuelFighter(character, team) {
         percent: 0, grounded: true, invulnerable: 0, itemDamageTimer: 0,
         itemKnockbackTimer: 0, duelGuard: false, duelGuardTimer: 0, duelCounterTimer: 0,
         duelStats, duelMoveSet, specialCooldowns: { neutral: 0, side: 0, up: 0, down: 0 },
-        flightFuel: 70, flightLocked: false, upSpecialFrames: 0, downSpecialFrames: 0
+        flightFuel: 70, flightLocked: false, upSpecialFrames: 0, downSpecialFrames: 0,
+        duelCores: [], selectedCore: 0, coreCooldowns: {},
+        superReady: false, coreDamageTimer: 0, cpuBrain: { thinkFrames: 0 }
     };
     fighters = fighters.filter(existing => existing.team !== team);
     fighters.push(fighter);
@@ -486,7 +577,16 @@ document.getElementById('startBtn').onclick = e => {
             f.itemDamageTimer = 0;
             f.itemKnockbackTimer = 0;
             f.specialCooldowns = { neutral: 0, side: 0, up: 0, down: 0 };
+            f.duelCores = [];
+            f.coreCooldowns = {};
+            f.selectedCore = 0;
+            f.superReady = false;
+            f.coreDamageTimer = 0;
         });
+        duelItems = [];
+        duelItemCooldown = 300;
+        duelCoreCooldown = 360;
+        duelSuperCooldown = 660;
         matchOver = false;
         updateDuelHud();
         log('Rematch — stocks restored.', '#f0ad43');
@@ -496,11 +596,22 @@ document.getElementById('startBtn').onclick = e => {
     running = !running;
     e.target.textContent = running ? 'Pause' : 'Resume';
     e.target.style.background = running ? '#d49131' : '#bb3039';
+    document.getElementById('toggleFighterPanel').hidden = !isDuel || fighters.length < 2;
+    document.getElementById('arenaPrompt').hidden = running;
 };
 
 document.getElementById('clearBtn').onclick = () => {
     fighters = []; stones = []; vfx = []; floaters = []; duelItems = []; stagePickup = null; stagePickupCooldown = 150; stageClock = 0; running = false; matchOver = false;
     duelItemCooldown = 300;
+    duelCoreCooldown = 360;
+    duelSuperCooldown = 660;
+    setDuelStageLocked(false);
+    document.querySelector('.main').classList.remove('fighter-panel-closed');
+    const panelToggle = document.getElementById('toggleFighterPanel');
+    panelToggle.hidden = true;
+    panelToggle.textContent = 'Hide fighter panel';
+    panelToggle.setAttribute('aria-expanded', 'true');
+    document.getElementById('arenaPrompt').hidden = false;
     pressedKeys.clear();
     justPressedKeys.clear();
     const b = document.getElementById('startBtn');
@@ -516,19 +627,53 @@ function updateDuelHud() {
     const availableSpecials = fighter => fighter && fighter.specialCooldowns
         ? Object.values(fighter.specialCooldowns).filter(cooldown => cooldown <= 0).length
         : 0;
-    document.getElementById('p1Name').textContent = p1 ? p1.name : 'Choose a fighter';
+    const playerLabel = fighter => {
+        if (!fighter) return 'Choose a fighter';
+        const settings = duelPlayerSettings[fighter.team];
+        return settings.control === 'CPU' ? `${fighter.name} · CPU L${getCpuLevel(fighter)}` : fighter.name;
+    };
+    const updateInventory = (fighter, team) => {
+        const holder = document.getElementById(team === 'TEAM_B' ? 'p2CoreInventory' : 'p1CoreInventory');
+        holder.replaceChildren();
+        if (!fighter) return;
+        fighter.duelCores.forEach((name, index) => {
+            const core = DUEL_CORES.find(candidate => candidate.name === name);
+            if (!core) return;
+            const gem = document.createElement('span');
+            gem.className = `core-chip${index === fighter.selectedCore ? ' selected' : ''}`;
+            gem.style.backgroundColor = core.color;
+            gem.style.color = core.color;
+            const cooldown = fighter.coreCooldowns[name] || 0;
+            gem.title = `${name}${cooldown > 0 ? ` · ${Math.ceil(cooldown / 60)}s cooldown` : ' · ready'}`;
+            holder.appendChild(gem);
+        });
+    };
+    const updateSuper = (fighter, team) => {
+        const id = team === 'TEAM_B' ? 'p2SuperStatus' : 'p1SuperStatus';
+        const status = document.getElementById(id);
+        const kit = fighter ? getDuelSuperKit(fighter) : null;
+        status.textContent = fighter && fighter.superReady ? 'SUPER READY' : 'SUPER: FIND ORB';
+        const key = team === 'TEAM_B' ? 'U' : 'R';
+        status.title = kit ? `${kit.name} · ${key} to activate` : 'Collect the rainbow Super Orb';
+        status.classList.toggle('ready', Boolean(fighter && fighter.superReady));
+    };
+    document.getElementById('p1Name').textContent = playerLabel(p1);
     document.getElementById('p1Stocks').textContent = p1 ? '◆ '.repeat(p1.stocks).trim() || 'OUT' : '◆ ◆ ◆';
     document.getElementById('p1Percent').textContent = `${Math.floor(p1 ? p1.percent : 0)}%`;
     document.getElementById('p1Power').textContent = p1 ? `${availableSpecials(p1)}/4 MOVES READY` : 'Ready';
     document.getElementById('p1FlightFill').style.width = p1 && p1.duelCanFly ? `${Math.max(0, p1.flightFuel / 70 * 100)}%` : '0%';
     document.getElementById('p1Flight').classList.toggle('available', Boolean(p1 && p1.duelCanFly));
 
-    document.getElementById('p2Name').textContent = p2 ? p2.name : 'Choose a fighter';
+    document.getElementById('p2Name').textContent = playerLabel(p2);
     document.getElementById('p2Stocks').textContent = p2 ? '◆ '.repeat(p2.stocks).trim() || 'OUT' : '◆ ◆ ◆';
     document.getElementById('p2Percent').textContent = `${Math.floor(p2 ? p2.percent : 0)}%`;
     document.getElementById('p2Power').textContent = p2 ? `${availableSpecials(p2)}/4 MOVES READY` : 'Ready';
     document.getElementById('p2FlightFill').style.width = p2 && p2.duelCanFly ? `${Math.max(0, p2.flightFuel / 70 * 100)}%` : '0%';
     document.getElementById('p2Flight').classList.toggle('available', Boolean(p2 && p2.duelCanFly));
+    updateInventory(p1, 'TEAM_A');
+    updateInventory(p2, 'TEAM_B');
+    updateSuper(p1, 'TEAM_A');
+    updateSuper(p2, 'TEAM_B');
 }
 
 function duelPlatforms(stageId) {
@@ -550,8 +695,57 @@ function duelPlatforms(stageId) {
     return platforms;
 }
 
-function activeDuelInput(team) {
-    const controls = DUEL_CONTROLS[team];
+function getCpuLevel(fighter) {
+    const settings = duelPlayerSettings[fighter.team];
+    if (settings.level !== 'ADAPTIVE') return Number(settings.level);
+    const opponent = fighters.find(other => other.team !== fighter.team && other.stocks > 0);
+    if (!opponent) return 5;
+    const stockAdvantage = opponent.stocks - fighter.stocks;
+    const damageAdvantage = (opponent.percent - fighter.percent) / 38;
+    return Math.max(1, Math.min(9, Math.round(5 + stockAdvantage * 2 + damageAdvantage)));
+}
+
+function getCpuDuelInput(fighter) {
+    const opponent = fighters.find(other => other.team !== fighter.team && other.stocks > 0);
+    if (!opponent) return {};
+    const level = getCpuLevel(fighter);
+    const dx = opponent.x - fighter.x;
+    const dy = opponent.y - fighter.y;
+    const distance = Math.abs(dx);
+    const attackRange = fighter.duelStats.reach;
+    const wantsSpace = distance < Math.max(48, attackRange * (fighter.duelStats.ranged ? 0.55 : 0.42));
+    const approach = wantsSpace ? -Math.sign(dx) : Math.sign(dx);
+    const attackChance = 0.006 + level * 0.003;
+    const specialChance = 0.004 + level * 0.004;
+    const controls = {
+        left: approach < 0,
+        right: approach > 0,
+        up: dy < -28,
+        down: dy > 32,
+        jump: fighter.grounded && (dy < -32 || (distance < 180 && Math.random() < 0.002 + level * 0.002)),
+        attack: distance < attackRange + 20 && Math.random() < attackChance,
+        special: distance < attackRange + 170 && Math.random() < specialChance,
+        guard: false,
+        guardPressed: false,
+        super: fighter.superReady && (opponent.percent > 75 || distance < 190) && Math.random() < 0.002 + level * 0.004,
+        coreNext: false,
+        coreUse: false
+    };
+    controls.guardPressed = distance < 145 && opponent.cd <= 2 && Math.random() < 0.008 + level * 0.009;
+    controls.guard = controls.guardPressed && Math.random() < 0.55;
+    if (fighter.duelCores.length) {
+        const available = fighter.duelCores.findIndex(name => (fighter.coreCooldowns[name] || 0) <= 0);
+        if (available >= 0 && Math.random() < 0.002 + level * 0.003) {
+            fighter.selectedCore = available;
+            controls.coreUse = true;
+        }
+    }
+    return controls;
+}
+
+function activeDuelInput(fighter) {
+    if (duelPlayerSettings[fighter.team].control === 'CPU') return getCpuDuelInput(fighter);
+    const controls = DUEL_CONTROLS[fighter.team];
     return {
         left: pressedKeys.has(controls.left),
         right: pressedKeys.has(controls.right),
@@ -561,7 +755,10 @@ function activeDuelInput(team) {
         attack: justPressedKeys.has(controls.attack),
         special: justPressedKeys.has(controls.special),
         guardPressed: justPressedKeys.has(controls.guard),
-        guard: pressedKeys.has(controls.guard)
+        guard: pressedKeys.has(controls.guard),
+        super: justPressedKeys.has(controls.super),
+        coreNext: justPressedKeys.has(controls.coreNext),
+        coreUse: justPressedKeys.has(controls.coreUse)
     };
 }
 
@@ -569,8 +766,8 @@ function duelKnockbackScale(percent) {
     return Math.min(5.2, 1 + Math.pow(Math.max(0, percent) / 100, 1.15) * 1.25);
 }
 
-function startDuelExecution(attacker, defender, direction) {
-    const style = getDuelFxStyle(attacker, 'ko');
+function startDuelExecution(attacker, defender, direction, styleOverride) {
+    const style = styleOverride || getDuelFxStyle(attacker, 'ko');
     const frames = 22;
     defender.koExecution = {
         style, direction, frames, maxFrames: frames,
@@ -609,7 +806,8 @@ function duelHit(attacker, defender, moveType, direction, damageOverride) {
     }
     const specialMove = moveType !== 'attack';
     const baseDamage = damageOverride || attacker.duelStats.attackDamage;
-    const damage = baseDamage * (attacker.itemDamageTimer > 0 ? 1.2 : 1);
+    const coreBoost = attacker.coreDamageTimer > 0 ? 1.2 : 1;
+    const damage = baseDamage * (attacker.itemDamageTimer > 0 ? 1.2 : 1) * coreBoost;
     defender.percent += damage;
     const horizontalDirection = typeof direction === 'number'
         ? direction
@@ -755,6 +953,80 @@ function performDuelSpecial(attacker, target, input) {
 
 }
 
+function performDuelCore(fighter, target) {
+    if (!fighter.duelCores.length) return;
+    const index = Math.min(fighter.selectedCore, fighter.duelCores.length - 1);
+    const name = fighter.duelCores[index];
+    const core = DUEL_CORES.find(candidate => candidate.name === name);
+    if (!core || (fighter.coreCooldowns[name] || 0) > 0) return;
+    const direction = target.x >= fighter.x ? 1 : -1;
+    const originX = fighter.x, originY = fighter.y - 30;
+    fighter.coreCooldowns[name] = 540;
+
+    if (core.kind === 'ember') {
+        fighter.coreDamageTimer = 420;
+        vfx.push({ type: 'DUEL_SUPER', x: originX, y: originY, color: core.color, accent: '#fff0d6', style: 'area', life: 24, maxLife: 24 });
+    } else if (core.kind === 'gale') {
+        fighter.velX = direction * 8.5;
+        fighter.invulnerable = Math.max(fighter.invulnerable, 10);
+        vfx.push({ type: 'DUEL_DASH', x1: originX, y1: originY, x2: fighter.x + direction * 54, y2: originY, color: core.color, life: 18, maxLife: 18 });
+    } else if (core.kind === 'bastion') {
+        fighter.shieldTimer = Math.max(fighter.shieldTimer, 180);
+        vfx.push({ type: 'DUEL_SUPER', x: originX, y: originY, color: core.color, accent: '#ffffff', style: 'control', life: 26, maxLife: 26 });
+    } else if (core.kind === 'echo') {
+        fighter.invulnerable = Math.max(fighter.invulnerable, 18);
+        fighter.velX = direction * 6.5;
+        vfx.push({ type: 'DUEL_DASH', x1: originX - direction * 26, y1: originY, x2: originX + direction * 26, y2: originY, color: core.color, life: 22, maxLife: 22 });
+    } else if (core.kind === 'tide') {
+        fighter.percent = Math.max(0, fighter.percent - 24);
+        vfx.push({ type: 'DUEL_SUPER', x: originX, y: originY, color: core.color, accent: '#e8f7ff', style: 'control', life: 26, maxLife: 26 });
+    } else if (core.kind === 'anchor') {
+        if (fighter.grounded) {
+            if (Math.hypot(target.x - fighter.x, target.y - fighter.y) < 170) duelHit(fighter, target, 'down', direction, 9);
+            vfx.push({ type: 'DUEL_DOWN', x: fighter.x, y: fighter.y, color: core.color, life: 28, maxLife: 28 });
+        } else {
+            fighter.downSpecialFrames = 10;
+            fighter.downSpecialPending = { damage: 9 };
+            fighter.velY = Math.max(fighter.velY, 8.5);
+            vfx.push({ type: 'DUEL_DIVE', x: fighter.x, y: fighter.y - 20, color: core.color, life: 20, maxLife: 20 });
+        }
+    }
+
+    log(`${fighter.name} activated the ${name}.`, core.color);
+    updateDuelHud();
+}
+
+function performDuelSuper(fighter, target) {
+    if (!fighter.superReady || target.invulnerable > 0) return;
+    const kit = getDuelSuperKit(fighter);
+    fighter.superReady = false;
+    triggerUltBanner(`${fighter.name} — ${kit.name}`);
+    log(`${fighter.name} unleashed ${kit.name}.`, fighter.pal.e);
+    const dx = target.x - fighter.x;
+    const dy = target.y - fighter.y;
+    const distance = Math.hypot(dx, dy);
+    const direction = dx >= 0 ? 1 : -1;
+    const range = kit.kind === 'beam' ? 510 : kit.kind === 'control' ? 340 : 285;
+    if (kit.kind === 'rush' && distance < 390) {
+        const fromX = fighter.x;
+        fighter.x = Math.max(canvas.width * 0.08, Math.min(canvas.width * 0.92, target.x - direction * 46));
+        fighter.lungeX = direction * 18;
+        vfx.push({ type: 'DUEL_DASH', x1: fromX, y1: fighter.y - 30, x2: fighter.x, y2: fighter.y - 30, color: fighter.pal.e, life: 26, maxLife: 26 });
+    }
+    if (distance <= range && Math.abs(dy) < (kit.kind === 'beam' ? 170 : 190)) {
+        if (kit.kind === 'slam') {
+            duelHit(fighter, target, 'down', direction, 25);
+            vfx.push({ type: 'DUEL_DOWN', x: target.x, y: target.y, color: fighter.pal.e, life: 28, maxLife: 28 });
+        } else {
+            if (kit.kind === 'control') target.stunTimer = Math.max(target.stunTimer, 12);
+            duelHit(fighter, target, 'neutral', direction, kit.kind === 'beam' ? 19 : kit.kind === 'rush' ? 22 : 21);
+        }
+    }
+    const style = kit.kind;
+    vfx.push({ type: 'DUEL_SUPER', x: target.x, y: target.y - 30, color: fighter.pal.e, accent: fighter.pal.s || '#ffffff', style, life: 38, maxLife: 38 });
+    if (kit.kind === 'slam') screenShake = Math.max(screenShake, 9);
+}
+
 function tickDuelItems() {
     duelItemCooldown--;
     if (duelItemCooldown <= 0 && duelItems.length < 2) {
@@ -766,6 +1038,33 @@ function tickDuelItems() {
         });
         duelItemCooldown = 420 + Math.floor(Math.random() * 300);
     }
+    if (duelCoreCooldown > 0) duelCoreCooldown--;
+    if (duelCoreCooldown <= 0 && !duelItems.some(item => item.type === 'CORE')) {
+        const claimed = new Set([
+            ...fighters.flatMap(fighter => fighter.duelCores || []),
+            ...duelItems.filter(item => item.type === 'CORE').map(item => item.core)
+        ]);
+        const available = DUEL_CORES.filter(core => !claimed.has(core.name));
+        if (available.length) {
+            const core = available[Math.floor(Math.random() * available.length)];
+            duelItems.push({
+                type: 'CORE', core: core.name, color: core.color,
+                x: canvas.width * (0.2 + Math.random() * 0.6),
+                y: -24, vy: 1.15, landed: false
+            });
+        }
+        duelCoreCooldown = 420 + Math.floor(Math.random() * 240);
+    }
+    if (duelSuperCooldown > 0) duelSuperCooldown--;
+    if (duelSuperCooldown <= 0 &&
+        !duelItems.some(item => item.type === 'SUPER') &&
+        fighters.some(fighter => fighter.stocks > 0 && !fighter.superReady)) {
+        duelItems.push({
+            type: 'SUPER', x: canvas.width * (0.25 + Math.random() * 0.5),
+            y: -24, vy: 0.9, landed: false
+        });
+        duelSuperCooldown = 780 + Math.floor(Math.random() * 360);
+    }
     for (let i = duelItems.length - 1; i >= 0; i--) {
         const item = duelItems[i];
         if (!item.landed) {
@@ -776,21 +1075,53 @@ function tickDuelItems() {
                 item.landed = true;
             }
         }
-        const collector = fighters.find(f => f.stocks > 0 && Math.hypot(f.x - item.x, f.y - item.y) < 34);
+        const collector = fighters.find(f => {
+            if (f.stocks <= 0 || Math.hypot(f.x - item.x, f.y - item.y) >= 34) return false;
+            if (item.type === 'CORE' && f.duelCores.includes(item.core)) return false;
+            if (item.type === 'SUPER' && f.superReady) return false;
+            return true;
+        });
         if (!collector) continue;
         if (item.type === 'POWER') collector.itemDamageTimer = 600;
         if (item.type === 'LAUNCH') collector.itemKnockbackTimer = 600;
         if (item.type === 'SHIELD') collector.shieldTimer = 300;
-        log(`${collector.name} picked up ${item.type.toLowerCase()} gear.`, '#e8b866');
-        vfx.push({ type: 'RING', x: item.x, y: item.y, color: '#e8b866', maxR: 62, life: 16 });
+        if (item.type === 'CORE') {
+            collector.duelCores.push(item.core);
+            collector.selectedCore = collector.duelCores.length - 1;
+            log(`${collector.name} collected the ${item.core}.`, item.color);
+        } else if (item.type === 'SUPER') {
+            collector.superReady = true;
+            log(`${collector.name} caught a Super Orb. ${getDuelSuperKit(collector).name} is ready.`, '#f4d15b');
+        } else {
+            log(`${collector.name} picked up ${item.type.toLowerCase()} gear.`, '#e8b866');
+        }
+        vfx.push({ type: 'RING', x: item.x, y: item.y, color: item.color || (item.type === 'SUPER' ? '#f4d15b' : '#e8b866'), maxR: 62, life: 16 });
         duelItems.splice(i, 1);
     }
+    updateDuelHud();
 }
 
 function loseDuelStock(fighter) {
     fighter.stocks--;
     fighter.koExecution = null;
     fighter.koAttackFrames = 0;
+    if (fighter.stocks > 0 && fighter.duelCores.length) {
+        const dropX = Math.max(26, Math.min(canvas.width - 26, fighter.x));
+        const dropY = Math.max(36, Math.min(duelFloorY() - 24, fighter.y));
+        fighter.duelCores.forEach((coreName, index) => {
+            const core = DUEL_CORES.find(candidate => candidate.name === coreName);
+            if (!core) return;
+            duelItems.push({
+                type: 'CORE', core: coreName, color: core.color,
+                x: Math.max(22, Math.min(canvas.width - 22, dropX + (index - 2.5) * 13)),
+                y: dropY, vy: -1.6, landed: false
+            });
+        });
+        fighter.duelCores = [];
+        fighter.coreCooldowns = {};
+        fighter.selectedCore = 0;
+        log(`${fighter.name} dropped every carried Core on stock loss.`, '#e8b866');
+    }
     if (fighter.stocks > 0) {
         fighter.percent = 0;
         fighter.x = canvas.width * (fighter.team === 'TEAM_A' ? 0.3 : 0.7);
@@ -851,12 +1182,16 @@ function updateDuel() {
             if (execution.frames <= 0) loseDuelStock(f);
             return;
         }
-        const controls = activeDuelInput(f.team);
+        const controls = activeDuelInput(f);
         f.phase += 0.11;
         f.lungeX *= 0.72;
+        if (f.coreDamageTimer > 0) f.coreDamageTimer--;
         if (f.cd > 0) f.cd--;
         Object.keys(f.specialCooldowns).forEach(move => {
             if (f.specialCooldowns[move] > 0) f.specialCooldowns[move]--;
+        });
+        Object.keys(f.coreCooldowns).forEach(core => {
+            if (f.coreCooldowns[core] > 0) f.coreCooldowns[core]--;
         });
         if (f.stunTimer > 0) f.stunTimer--;
         if (f.invulnerable > 0) f.invulnerable--;
@@ -866,6 +1201,14 @@ function updateDuel() {
         if (f.duelGuardTimer > 0) f.duelGuardTimer--;
         if (f.duelCounterTimer > 0) f.duelCounterTimer--;
         f.duelGuard = (controls.guard && f.stunTimer === 0) || f.duelGuardTimer > 0 || f.shieldTimer > 0;
+
+        if (controls.coreNext && f.duelCores.length) {
+            f.selectedCore = (f.selectedCore + 1) % f.duelCores.length;
+            updateDuelHud();
+        }
+        const opponent = fighters.find(other => other.team !== f.team && other.stocks > 0);
+        if (opponent && controls.coreUse && f.stunTimer === 0) performDuelCore(f, opponent);
+        if (opponent && controls.super && f.stunTimer === 0) performDuelSuper(f, opponent);
 
         const horizontal = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
         if (horizontal && f.stunTimer === 0) {
@@ -926,18 +1269,16 @@ function updateDuel() {
         }
         f.x += f.velX || 0;
         f.velX = (f.velX || 0) * 0.84;
-        f.y = Math.max(-160, f.y);
+        f.y = Math.max(-canvas.height * 0.36, f.y);
 
         if (f.duelGuard) f.shieldTimer = Math.max(f.shieldTimer, 2);
         if (controls.attack && f.stunTimer === 0) {
-            const opponent = fighters.find(other => other.team !== f.team && other.stocks > 0);
             if (opponent) performDuelAttack(f, opponent);
         }
         if (controls.special && f.stunTimer === 0) {
-            const opponent = fighters.find(other => other.team !== f.team && other.stocks > 0);
             if (opponent) performDuelSpecial(f, opponent, controls);
         }
-        if (f.y > canvas.height + 24 || f.x < -45 || f.x > canvas.width + 45 || f.y < -80) {
+        if (f.y > canvas.height + 24 || f.x < -45 || f.x > canvas.width + 45 || f.y < -canvas.height * 0.34) {
             loseDuelStock(f);
         }
     });
@@ -1038,24 +1379,46 @@ function drawDuelStage(context, width, height, stageId) {
 function drawDuelItems(context) {
     duelItems.forEach(item => {
         const colors = { POWER: '#ffd166', LAUNCH: '#ff795e', SHIELD: '#64d8df' };
-        const color = colors[item.type];
+        const color = item.color || colors[item.type] || '#ffffff';
         const pulse = 1 + Math.sin(stageClock / 8) * 0.08;
         context.save();
         context.translate(item.x, item.y);
         context.scale(pulse, pulse);
         context.shadowBlur = 16;
         context.shadowColor = color;
-        context.fillStyle = '#121820';
-        context.fillRect(-12, -12, 24, 24);
-        context.shadowBlur = 0;
-        context.strokeStyle = color;
-        context.lineWidth = 2;
-        context.strokeRect(-11, -11, 22, 22);
-        context.fillStyle = color;
-        context.font = '700 11px "IBM Plex Mono", monospace';
-        context.textAlign = 'center';
-        context.textBaseline = 'middle';
-        context.fillText(item.type === 'POWER' ? '+' : item.type === 'LAUNCH' ? '↗' : 'S', 0, 0);
+        if (item.type === 'SUPER') {
+            const rainbow = context.createLinearGradient(-14, -14, 14, 14);
+            ['#ff4d5a', '#ffb84d', '#fff36a', '#54dc78', '#4bb9ff', '#bd71ff'].forEach((hue, index, list) => {
+                rainbow.addColorStop(index / (list.length - 1), hue);
+            });
+            context.fillStyle = rainbow;
+            context.beginPath(); context.arc(0, 0, 12, 0, Math.PI * 2); context.fill();
+            context.strokeStyle = '#ffffff'; context.lineWidth = 2;
+            context.beginPath(); context.arc(0, 0, 17 + Math.sin(stageClock / 5) * 2, 0, Math.PI * 2); context.stroke();
+            context.fillStyle = '#ffffff'; context.font = '700 10px "IBM Plex Mono", monospace';
+            context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillText('S', 0, 0);
+        } else if (item.type === 'CORE') {
+            context.rotate(Math.PI / 4);
+            context.fillStyle = color;
+            context.fillRect(-9, -9, 18, 18);
+            context.shadowBlur = 0;
+            context.strokeStyle = '#ffffff'; context.lineWidth = 1.5;
+            context.strokeRect(-9, -9, 18, 18);
+            context.fillStyle = 'rgba(255,255,255,0.72)';
+            context.fillRect(-3, -7, 3, 5);
+        } else {
+            context.fillStyle = '#121820';
+            context.fillRect(-12, -12, 24, 24);
+            context.shadowBlur = 0;
+            context.strokeStyle = color;
+            context.lineWidth = 2;
+            context.strokeRect(-11, -11, 22, 22);
+            context.fillStyle = color;
+            context.font = '700 11px "IBM Plex Mono", monospace';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText(item.type === 'POWER' ? '+' : item.type === 'LAUNCH' ? '↗' : 'S', 0, 0);
+        }
         context.restore();
     });
 }
@@ -1579,6 +1942,46 @@ function drawDuelKoTrail(context, effect) {
     context.restore();
 }
 
+function drawDuelSuperEffect(context, effect, progress) {
+    const radius = 18 + progress * 74;
+    context.save();
+    context.lineCap = 'round';
+    context.shadowBlur = 18;
+    context.shadowColor = effect.color;
+    context.strokeStyle = effect.color;
+    context.lineWidth = 3 + (1 - progress) * 2;
+    if (effect.style === 'storm') {
+        for (let bolt = 0; bolt < 3; bolt++) {
+            const x = effect.x + (bolt - 1) * 34;
+            context.beginPath();
+            context.moveTo(x, effect.y - radius);
+            context.lineTo(x + 10, effect.y - radius * 0.25);
+            context.lineTo(x - 9, effect.y + radius * 0.1);
+            context.lineTo(x + 4, effect.y + radius);
+            context.stroke();
+        }
+    } else if (effect.style === 'beam') {
+        context.beginPath(); context.moveTo(effect.x - radius, effect.y - 20); context.lineTo(effect.x + radius, effect.y + 20); context.stroke();
+        context.strokeStyle = effect.accent; context.lineWidth = 5;
+        context.beginPath(); context.moveTo(effect.x - radius * 0.7, effect.y - 9); context.lineTo(effect.x + radius * 0.7, effect.y + 9); context.stroke();
+    } else {
+        for (let ring = 0; ring < 3; ring++) {
+            const spin = stageClock * (ring % 2 ? -0.035 : 0.035) + ring * 0.9;
+            context.beginPath();
+            context.ellipse(effect.x, effect.y, radius + ring * 7, (radius + ring * 7) * 0.42, spin, 0, Math.PI * 1.65);
+            context.stroke();
+        }
+        context.fillStyle = effect.accent;
+        for (let spark = 0; spark < 6; spark++) {
+            const angle = stageClock * 0.08 + spark * Math.PI / 3;
+            context.beginPath();
+            context.arc(effect.x + Math.cos(angle) * radius, effect.y + Math.sin(angle) * radius * 0.55, 2.5, 0, Math.PI * 2);
+            context.fill();
+        }
+    }
+    context.restore();
+}
+
 function loop() {
     update();
     const stageId = document.getElementById('stageSelect').value;
@@ -1683,6 +2086,10 @@ function loop() {
         else if (v.type === 'DUEL_KO') {
             const progress = 1 - v.life / v.maxLife;
             drawDuelKoEffect(ctx, v, progress);
+        }
+        else if (v.type === 'DUEL_SUPER') {
+            const progress = 1 - v.life / v.maxLife;
+            drawDuelSuperEffect(ctx, v, progress);
         }
         else if (v.type === 'DUEL_KO_TRAIL') drawDuelKoTrail(ctx, v);
         else { ctx.strokeStyle = v.color; ctx.lineWidth = v.w; ctx.beginPath(); ctx.moveTo(v.x1, v.y1); ctx.lineTo(v.x2, v.y2); ctx.stroke(); }
