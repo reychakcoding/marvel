@@ -376,7 +376,7 @@ function drawCustomWeapon(ctx, f, handX, handY, p) {
 
 function drawPixelSprite(ctx, f, running, is1v1) {
     const grid = SHAPES[f.shape] || SHAPES.HERO;
-    const p = f.px * (is1v1 ? 1.45 : 1.0);
+    const p = f.px * (is1v1 ? 1.1 : 1.0);
     const bx = Math.round(f.x + f.lungeX);
     const by = Math.round(f.y + f.lungeY - f.alt);
     const totalH = grid.length * p;
@@ -389,8 +389,19 @@ function drawPixelSprite(ctx, f, running, is1v1) {
         ((f.team === 'HERO' || f.team === 'TEAM_A') ? '#35a9ff' : '#ef343b');
 
     ctx.save();
+    if (is1v1 && f.koAttackFrames > 0) {
+        const poseAngle = {
+            uppercut: -0.22, claw: 0.18, blade: -0.28, lightning: 0.1,
+            web: -0.14, rune: -0.1, binary: -0.2, repulsor: -0.16
+        }[f.koAttackStyle] || -0.12;
+        const poseWeight = f.koAttackFrames / 14;
+        const centerY = startY + totalH * 0.52;
+        ctx.translate(bx, centerY);
+        ctx.rotate(poseAngle * poseWeight * (f.koAttackDirection || 1));
+        ctx.translate(-bx, -centerY);
+    }
 
-    if (is1v1 && (f.duelGuard || f.invulnerable > 0)) {
+    if (is1v1 && !f.koExecution && (f.duelGuard || f.invulnerable > 0)) {
         ctx.globalAlpha = f.duelGuard ? 0.3 : 0.16;
         ctx.fillStyle = f.duelGuard ? '#8be9f5' : '#ffffff';
         ctx.strokeStyle = f.duelGuard ? '#8be9f5' : '#d9f6ff';

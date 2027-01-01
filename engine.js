@@ -5,12 +5,87 @@ let running = false;
 let activeDuelTeam = 'TEAM_A';
 let matchOver = false;
 let duelItemCooldown = 300;
+let screenShake = 0;
 const pressedKeys = new Set();
 const justPressedKeys = new Set();
 const DUEL_STOCKS = 3;
+const DUEL_KO_PERCENT = 165;
+const DUEL_KO_MAX_CHANCE = 0.22;
 const DUEL_FLYERS = new Set(['ironman', 'thor', 'odinthor', 'captmarvel', 'ultron', 'sentry', 'goblin', 'wanda', 'strange']);
 const DUEL_AGILE_IDS = new Set(['wolverine', 'storm', 'spidey_mcu', 'spidey_raimi', 'spidey_tasm', 'deadpool', 'blackpanther', 'daredevil', 'widow']);
 const DUEL_RANGED_ATTACKS = new Set(['BEAM', 'LIGHTNING', 'HEX', 'BOMB']);
+const DUEL_FX_STYLES = {
+    doom: { up: 'rune', ko: 'rune' },
+    odinthor: { up: 'lightning', ko: 'lightning' },
+    wanda: { up: 'chaos', ko: 'chaos' },
+    thanos: { up: 'cosmic', ko: 'blade' },
+    sentry: { up: 'solar', ko: 'solar' },
+    thor: { up: 'lightning', ko: 'lightning' },
+    hulk: { up: 'gamma', ko: 'uppercut' },
+    captmarvel: { up: 'binary', ko: 'binary' },
+    ultron: { up: 'ion', ko: 'ion' },
+    strange: { up: 'rune', ko: 'rune' },
+    magneto: { up: 'magnetic', ko: 'magnetic' },
+    ironman: { up: 'repulsor', ko: 'repulsor' },
+    cap: { up: 'shield', ko: 'shield' },
+    wolverine: { up: 'claw', ko: 'claw' },
+    cyclops: { up: 'optic', ko: 'beam' },
+    storm: { up: 'lightning', ko: 'lightning' },
+    colossus: { up: 'steel', ko: 'uppercut' },
+    spidey_mcu: { up: 'web', ko: 'web' },
+    spidey_raimi: { up: 'web', ko: 'web' },
+    spidey_tasm: { up: 'web', ko: 'web' },
+    venom: { up: 'symbiote', ko: 'claw' },
+    goblin: { up: 'glider', ko: 'glider' },
+    deadpool: { up: 'blade', ko: 'blade' },
+    blackpanther: { up: 'claw', ko: 'claw' },
+    daredevil: { up: 'staff', ko: 'staff' },
+    punisher: { up: 'kinetic', ko: 'beam' },
+    widow: { up: 'acrobat', ko: 'claw' },
+    hawkeye: { up: 'arrow', ko: 'arrow' }
+};
+const DUEL_UP_MOTIONS = {
+    ironman: { velocity: -17.5, drift: 0.7 },
+    odinthor: { velocity: -15.8, drift: 1.2 },
+    thor: { velocity: -15.8, drift: 1.2 },
+    hulk: { velocity: -18.2, drift: 0.35 },
+    captmarvel: { velocity: -17.8, drift: 0.8 },
+    spidey_mcu: { velocity: -14.8, drift: 2.4 },
+    spidey_raimi: { velocity: -14.8, drift: 2.4 },
+    spidey_tasm: { velocity: -14.8, drift: 2.4 },
+    goblin: { velocity: -16.2, drift: 2 },
+    cap: { velocity: -15.2, drift: 1.1 }
+};
+const DUEL_UP_NAMES = {
+    doom: 'Arcane Ascension',
+    odinthor: 'Bifrost Breaker',
+    wanda: 'Chaos Ascension',
+    thanos: 'Titan Meteor',
+    sentry: 'Solar Flare Lift',
+    thor: 'Stormbreaker Rise',
+    hulk: 'Gamma Uppercut',
+    captmarvel: 'Binary Flight',
+    ultron: 'Repulsor Vector',
+    strange: 'Crimson Step',
+    magneto: 'Magnetic Launch',
+    ironman: 'Repulsor Ascent',
+    cap: 'Shield Vault',
+    wolverine: 'Adamantium Climb',
+    cyclops: 'Optic Recoil',
+    storm: 'Tempest Lift',
+    colossus: 'Steel Vault',
+    spidey_mcu: 'Web Zip',
+    spidey_raimi: 'Web Swing',
+    spidey_tasm: 'Ricochet Zip',
+    venom: 'Symbiote Surge',
+    goblin: 'Glider Climb',
+    deadpool: 'Katana Vault',
+    blackpanther: "Bast's Pounce",
+    daredevil: 'Radar Vault',
+    punisher: 'Tactical Recoil',
+    widow: "Widow's Vault",
+    hawkeye: 'Trick Arrow Lift'
+};
 const DUEL_CONTROLS = {
     TEAM_A: { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', attack: 'KeyF', special: 'KeyG', guard: 'KeyH' },
     TEAM_B: { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', attack: 'Enter', special: 'ShiftRight', guard: 'ControlRight' }
@@ -20,7 +95,7 @@ let selectedCharacterId = 'doom';
 let stageClock = 0, stagePickup = null, stagePickupCooldown = 150;
 const STAGE_RULES = {
     BATTLEFIELD: { title: 'Battlefield', detail: 'Three upper platforms reward aerial routes. Fighters can be launched beyond the stage and lose a stock.' },
-    OMEGA: { title: 'Omega', detail: 'A wide, open combat deck with a clean runway for fast approaches, edge guards, and knockouts.' },
+    OMEGA: { title: 'Omega', detail: 'A low deck with a high center platform and two side routes. The open edges make recovery and knockouts matter.' },
     TOWER: { title: 'Moving platforms', detail: 'Platforms lift fighters as they cross the arena. Energy caches grant a temporary boost.' },
     TITAN: { title: 'Low gravity', detail: 'Timed pulses launch fighters farther through the air. Energy caches grant a temporary boost.' },
     SOKOVIA: { title: 'Rubble cover', detail: 'Fighters near rubble take less damage. Energy caches grant a temporary boost.' },
@@ -53,17 +128,31 @@ function getDuelStats(character) {
     };
 }
 
+function getDuelFxStyle(fighter, action) {
+    const profile = DUEL_FX_STYLES[fighter.id] || { up: 'aura', ko: 'uppercut' };
+    return profile[action];
+}
+
+function addDuelUpEffect(fighter, life = 22) {
+    vfx.push({
+        type: 'DUEL_UP', x: fighter.x, y: fighter.y - 20,
+        color: fighter.pal.e, accent: fighter.pal.s || fighter.pal.p || '#ffffff',
+        style: getDuelFxStyle(fighter, 'up'), seed: stageClock,
+        life, maxLife: life
+    });
+}
+
+function getDuelUpMotion(fighter) {
+    return DUEL_UP_MOTIONS[fighter.id] || { velocity: -16, drift: 0.8 };
+}
+
 function getDuelMoveKit(character) {
     const stats = getDuelStats(character);
     const sideName = stats.ranged ? 'Linebreaker Shot'
         : stats.midrange ? (character.atk === 'WEB' ? 'Webline Swing' : 'Shield Ricochet')
             : stats.heavy ? 'Breaker Rush'
                 : stats.agile ? 'Quickstep Strike' : 'Power Drive';
-    const upName = character.id === 'ironman' ? 'Repulsor Ascent'
-        : character.id === 'goblin' ? 'Glider Climb'
-            : character.id === 'captmarvel' ? 'Binary Rise'
-                : character.id === 'thor' || character.id === 'odinthor' ? 'Stormbreak Rise'
-                    : 'Rising Dash';
+    const upName = DUEL_UP_NAMES[character.id] || 'Rising Dash';
     const downName = character.special.kind === 'guard' ? 'Guard Field'
         : character.special.kind === 'snare' ? 'Binding Drop'
             : character.special.kind === 'siphon' ? 'Siphon Slam'
@@ -74,10 +163,10 @@ function getDuelMoveKit(character) {
                 : stats.ranged ? 'Detonate a low blast to catch nearby opponents.'
                     : 'Strike the floor and launch nearby opponents.';
     return {
-        neutral: { name: character.special.name, description: character.special.description, damage: stats.neutralDamage, cooldown: character.special.kind === 'guard' ? 360 : 420 },
-        side: { name: sideName, damage: stats.sideDamage, cooldown: stats.ranged ? 340 : 300 },
-        up: { name: upName, damage: 3.8, cooldown: 360 },
-        down: { name: downName, damage: 6, cooldown: 390 },
+        neutral: { name: character.special.name, description: character.special.description, damage: stats.neutralDamage, cooldown: character.special.kind === 'guard' ? 24 : 22 },
+        side: { name: sideName, damage: stats.sideDamage, cooldown: stats.ranged ? 22 : 18 },
+        up: { name: upName, damage: 3.8, cooldown: 24 },
+        down: { name: downName, damage: 6, cooldown: 22 },
         sideDescription: stats.ranged ? 'Fire a quick shot down the chosen lane; longer reach, lighter launch.'
             : stats.midrange ? 'Send a fast signature tool forward to control space.'
                 : stats.heavy ? 'Push into close range with a slower, heavier strike.'
@@ -86,7 +175,7 @@ function getDuelMoveKit(character) {
         neutralDescription: character.special.kind === 'guard'
             ? 'Set a brief guard that counters a nearby attack.'
             : character.special.description,
-        upDescription: 'Dash sharply upward to contest the air or recover once; continuous flight cannot rescue a fall.',
+        upDescription: 'Launch upward with a character-specific trail. The recovery dash works offstage; flight does not.',
         downDescription
     };
 }
@@ -298,7 +387,7 @@ function triggerUltBanner(text) {
 }
 
 function duelFloorY() {
-    return canvas.height * 0.64;
+    return canvas.height * 0.62;
 }
 
 function assignDuelFighter(character, team) {
@@ -376,6 +465,9 @@ document.getElementById('startBtn').onclick = e => {
             f.velX = 0;
             f.lungeX = 0;
             f.lungeY = 0;
+            f.koExecution = null;
+            f.koAttackFrames = 0;
+            f.koAttackStyle = null;
             f.stunTimer = 0;
             f.grounded = true;
             f.invulnerable = 0;
@@ -385,6 +477,8 @@ document.getElementById('startBtn').onclick = e => {
             f.flightLocked = false;
             f.upSpecialFrames = 0;
             f.upSpecialSide = 0;
+            f.upSpecialVelocity = 0;
+            f.upSpecialDrift = 0;
             f.downSpecialFrames = 0;
             f.downSpecialPending = null;
             f.duelCounterTimer = 0;
@@ -439,17 +533,18 @@ function updateDuelHud() {
 
 function duelPlatforms(stageId) {
     const floor = duelFloorY();
-    const platforms = [{ left: canvas.width * 0.14, right: canvas.width * 0.86, top: floor }];
+    const platforms = [{ left: canvas.width * 0.16, right: canvas.width * 0.84, top: floor }];
     if (stageId === 'BATTLEFIELD') {
         platforms.push(
-            { left: canvas.width * 0.2, right: canvas.width * 0.39, top: canvas.height * 0.52 },
-            { left: canvas.width * 0.405, right: canvas.width * 0.595, top: canvas.height * 0.4 },
-            { left: canvas.width * 0.61, right: canvas.width * 0.8, top: canvas.height * 0.52 }
+            { left: canvas.width * 0.2, right: canvas.width * 0.38, top: canvas.height * 0.5 },
+            { left: canvas.width * 0.405, right: canvas.width * 0.595, top: canvas.height * 0.38 },
+            { left: canvas.width * 0.62, right: canvas.width * 0.8, top: canvas.height * 0.5 }
         );
     } else {
         platforms.push(
-            { left: canvas.width * 0.29, right: canvas.width * 0.43, top: canvas.height * 0.51 },
-            { left: canvas.width * 0.57, right: canvas.width * 0.71, top: canvas.height * 0.51 }
+            { left: canvas.width * 0.22, right: canvas.width * 0.37, top: canvas.height * 0.5 },
+            { left: canvas.width * 0.37, right: canvas.width * 0.63, top: canvas.height * 0.39 },
+            { left: canvas.width * 0.63, right: canvas.width * 0.78, top: canvas.height * 0.5 }
         );
     }
     return platforms;
@@ -470,8 +565,33 @@ function activeDuelInput(team) {
     };
 }
 
+function duelKnockbackScale(percent) {
+    return Math.min(5.2, 1 + Math.pow(Math.max(0, percent) / 100, 1.15) * 1.25);
+}
+
+function startDuelExecution(attacker, defender, direction) {
+    const style = getDuelFxStyle(attacker, 'ko');
+    const frames = 22;
+    defender.koExecution = {
+        style, direction, frames, maxFrames: frames,
+        velX: direction * (style === 'uppercut' ? 4.2 : 7.2),
+        velY: style === 'uppercut' ? -14 : -11.5
+    };
+    defender.invulnerable = frames;
+    attacker.koAttackFrames = 14;
+    attacker.koAttackStyle = style;
+    attacker.koAttackDirection = direction;
+    vfx.push({
+        type: 'DUEL_KO', x1: attacker.x, y1: attacker.y - 34,
+        x2: defender.x, y2: defender.y - 32, style,
+        color: attacker.pal.e, accent: attacker.pal.s || attacker.pal.p || '#ffffff',
+        life: 32, maxLife: 32
+    });
+    screenShake = Math.max(screenShake, 12);
+}
+
 function duelHit(attacker, defender, moveType, direction, damageOverride) {
-    if (defender.invulnerable > 0 || defender.stocks <= 0) return false;
+    if (defender.invulnerable > 0 || defender.stocks <= 0 || defender.koExecution) return false;
     if (defender.duelCounterTimer > 0 && Math.abs(attacker.x - defender.x) < 135) {
         defender.duelCounterTimer = 0;
         defender.duelGuardTimer = 0;
@@ -484,16 +604,17 @@ function duelHit(attacker, defender, moveType, direction, damageOverride) {
         attacker.invulnerable = 12;
         addDamage(attacker.x, attacker.y - 30, counterDamage, defender.pal.e);
         vfx.push({ type: 'DUEL_HIT', x: attacker.x, y: attacker.y - 30, color: defender.pal.e, life: 15, maxLife: 15 });
+        screenShake = Math.max(screenShake, 4);
         return false;
     }
     const specialMove = moveType !== 'attack';
     const baseDamage = damageOverride || attacker.duelStats.attackDamage;
     const damage = baseDamage * (attacker.itemDamageTimer > 0 ? 1.2 : 1);
     defender.percent += damage;
-    const impactScale = Math.min(2.35, 0.9 + defender.percent / 115);
     const horizontalDirection = typeof direction === 'number'
         ? direction
         : (direction === 'LEFT' ? -1 : direction === 'RIGHT' ? 1 : (defender.x >= attacker.x ? 1 : -1));
+    const impactScale = duelKnockbackScale(defender.percent);
     const itemForce = attacker.itemKnockbackTimer > 0 ? 1.25 : 1;
     const moveForce = moveType === 'up' ? 0.7 : moveType === 'attack' ? 0.9 : 1.12;
     let launchX = horizontalDirection * 5.1 * impactScale * moveForce * itemForce / defender.duelStats.weight;
@@ -511,12 +632,20 @@ function duelHit(attacker, defender, moveType, direction, damageOverride) {
     if (specialMove && attacker.special.kind === 'siphon') {
         attacker.percent = Math.max(0, attacker.percent - Math.min(2.5, damage * 0.35));
     }
+    addDamage(defender.x, defender.y - 30, damage, attacker.pal.e);
+    if (!defender.duelGuard && defender.percent >= DUEL_KO_PERCENT) {
+        const chance = Math.min(DUEL_KO_MAX_CHANCE, 0.015 + (defender.percent - DUEL_KO_PERCENT) * 0.0013 + (specialMove ? 0.02 : 0));
+        if (Math.random() < chance) {
+            startDuelExecution(attacker, defender, horizontalDirection);
+            return true;
+        }
+    }
     defender.velY = launchY;
     defender.velX = (defender.velX || 0) + launchX;
     defender.grounded = false;
     defender.invulnerable = 12;
-    addDamage(defender.x, defender.y - 30, damage, attacker.pal.e);
     vfx.push({ type: 'DUEL_HIT', x: defender.x, y: defender.y - 30, color: attacker.pal.e, life: 15, maxLife: 15 });
+    screenShake = Math.max(screenShake, Math.min(6, impactScale * 1.2));
     return true;
 }
 
@@ -555,11 +684,15 @@ function performDuelSpecial(attacker, target, input) {
     const dx = target.x - attacker.x;
     const dy = target.y - attacker.y;
     if (moveType === 'up') {
+        const motion = getDuelUpMotion(attacker);
         attacker.upSpecialSide = side;
-        attacker.upSpecialFrames = 12;
-        attacker.velY = -11.5;
+        attacker.upSpecialVelocity = motion.velocity;
+        attacker.upSpecialDrift = motion.drift;
+        attacker.upSpecialFrames = 9;
+        attacker.velY = motion.velocity;
         attacker.grounded = false;
-        vfx.push({ type: 'DUEL_UP', x: attacker.x, y: attacker.y - 25, color: attacker.pal.e, life: 22, maxLife: 22 });
+        attacker.invulnerable = Math.max(attacker.invulnerable, 5);
+        addDuelUpEffect(attacker, 100);
         if (Math.abs(dx) < 78 && Math.abs(dy) < 128) duelHit(attacker, target, 'up', side, move.damage);
     } else if (moveType === 'down') {
         if (attacker.special.kind === 'guard') {
@@ -620,8 +753,6 @@ function performDuelSpecial(attacker, target, input) {
         if (canHit) duelHit(attacker, target, 'neutral', attacker.dir, move.damage);
     }
 
-    triggerUltBanner(`${attacker.name} · ${move.name}`);
-    log(`${attacker.name} used ${move.name}.`, '#f0ad43');
 }
 
 function tickDuelItems() {
@@ -658,6 +789,8 @@ function tickDuelItems() {
 
 function loseDuelStock(fighter) {
     fighter.stocks--;
+    fighter.koExecution = null;
+    fighter.koAttackFrames = 0;
     if (fighter.stocks > 0) {
         fighter.percent = 0;
         fighter.x = canvas.width * (fighter.team === 'TEAM_A' ? 0.3 : 0.7);
@@ -677,6 +810,8 @@ function loseDuelStock(fighter) {
         fighter.flightLocked = false;
         fighter.upSpecialFrames = 0;
         fighter.upSpecialSide = 0;
+        fighter.upSpecialVelocity = 0;
+        fighter.upSpecialDrift = 0;
         fighter.downSpecialFrames = 0;
         fighter.downSpecialPending = null;
         fighter.lungeX = 0;
@@ -696,6 +831,26 @@ function updateDuel() {
     tickDuelItems();
     fighters.forEach(f => {
         if (f.stocks <= 0) return;
+        if (f.koAttackFrames > 0) f.koAttackFrames--;
+        if (f.koExecution) {
+            const execution = f.koExecution;
+            const previousX = f.x, previousY = f.y - 30;
+            f.x += execution.velX;
+            f.y += execution.velY;
+            execution.velX *= 0.96;
+            execution.velY += 0.38;
+            execution.frames--;
+            if (execution.frames % 3 === 0) {
+                vfx.push({
+                    type: 'DUEL_KO_TRAIL', x1: previousX, y1: previousY,
+                    x2: f.x, y2: f.y - 30, style: execution.style,
+                    color: f.pal.e, accent: f.pal.s || f.pal.p || '#ffffff',
+                    life: 12, maxLife: 12
+                });
+            }
+            if (execution.frames <= 0) loseDuelStock(f);
+            return;
+        }
         const controls = activeDuelInput(f.team);
         f.phase += 0.11;
         f.lungeX *= 0.72;
@@ -732,12 +887,10 @@ function updateDuel() {
         if (f.grounded) f.flightFuel = Math.min(70, f.flightFuel + 1.1);
         if (f.y >= duelFloorY() + 22) f.flightLocked = true;
         if (f.upSpecialFrames > 0 && f.stunTimer === 0) {
-            f.velY = -11.5;
-            f.velX = (f.velX || 0) * 0.5 + f.upSpecialSide * 0.8;
+            f.velY = f.upSpecialVelocity || -16;
+            f.velX = (f.velX || 0) * 0.5 + f.upSpecialSide * (f.upSpecialDrift || 0.8);
             f.upSpecialFrames--;
-            if (f.upSpecialFrames % 2 === 0) {
-                vfx.push({ type: 'DUEL_UP', x: f.x, y: f.y - 30, color: f.pal.e, life: 15, maxLife: 15 });
-            }
+            addDuelUpEffect(f, 70);
         } else if (f.duelCanFly && controls.up && !wasGrounded && !f.flightLocked && f.flightFuel > 0 && f.stunTimer === 0) {
             f.flightFuel = Math.max(0, f.flightFuel - 1.15);
             f.velY = Math.max(-3.2, f.velY - 0.58);
@@ -784,13 +937,13 @@ function updateDuel() {
             const opponent = fighters.find(other => other.team !== f.team && other.stocks > 0);
             if (opponent) performDuelSpecial(f, opponent, controls);
         }
-        if (f.y > canvas.height + 70 || f.x < -90 || f.x > canvas.width + 90 || f.y < -115) {
+        if (f.y > canvas.height + 24 || f.x < -45 || f.x > canvas.width + 45 || f.y < -80) {
             loseDuelStock(f);
         }
     });
     fighters.forEach(f => {
         const opponent = fighters.find(other => other.team !== f.team && other.stocks > 0);
-        if (!opponent || f.stocks <= 0) return;
+        if (!opponent || f.stocks <= 0 || f.koExecution || opponent.koExecution) return;
         if (Math.hypot(f.x - opponent.x, f.y - opponent.y) < 48) {
             const push = f.x <= opponent.x ? -1 : 1;
             f.x += push * 0.7;
@@ -868,11 +1021,11 @@ function drawDuelStage(context, width, height, stageId) {
     });
 
     const floor = duelFloorY();
-    const haze = context.createLinearGradient(0, floor + 22, 0, height);
+    const haze = context.createLinearGradient(0, floor + 22, 0, height + height * 0.4);
     haze.addColorStop(0, 'rgba(4,8,12,0.1)');
     haze.addColorStop(1, 'rgba(4,8,12,0.86)');
     context.fillStyle = haze;
-    context.fillRect(0, floor + 22, width, height - floor);
+    context.fillRect(0, floor + 22, width, height - floor + height * 0.4);
     context.strokeStyle = 'rgba(255,255,255,0.08)';
     context.setLineDash([6, 8]);
     context.beginPath();
@@ -1235,10 +1388,219 @@ function executeAttack(atk, def, mode) {
     }
 }
 
+function drawDuelUpEffect(context, effect, progress) {
+    const tail = 92 + progress * 78;
+    const sway = Math.sin((stageClock + effect.seed) * 0.16) * 8;
+    const x = effect.x, y = effect.y;
+    const style = effect.style;
+    context.save();
+    context.globalAlpha *= 1 - progress * 0.58;
+    context.lineCap = 'round';
+    context.shadowBlur = 28;
+    context.shadowColor = effect.color;
+    context.strokeStyle = effect.color;
+    context.lineWidth = 9 * (1 - progress * 0.4);
+    const plume = context.createLinearGradient(0, y + 4, 0, y + tail);
+    plume.addColorStop(0, '#ffffff');
+    plume.addColorStop(0.1, effect.accent);
+    plume.addColorStop(0.24, effect.color);
+    plume.addColorStop(0.48, 'rgba(255,255,255,0.84)');
+    plume.addColorStop(0.72, effect.color);
+    plume.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = plume;
+    context.beginPath();
+    context.moveTo(x - 8, y + 4);
+    context.lineTo(x + 8, y + 4);
+    for (let edge = 1; edge <= 8; edge++) {
+        const t = edge / 8;
+        const wave = Math.sin(edge * 2.4 + effect.seed + stageClock * 0.28) * (8 + t * 15);
+        context.lineTo(x + 8 + wave, y + 4 + tail * t);
+    }
+    for (let edge = 8; edge >= 1; edge--) {
+        const t = edge / 8;
+        const wave = Math.sin(edge * 2.4 + effect.seed + stageClock * 0.28 + 1.4) * (8 + t * 15);
+        context.lineTo(x - 8 + wave, y + 4 + tail * t);
+    }
+    context.closePath();
+    context.fill();
+
+    if (style === 'lightning') {
+        context.beginPath();
+        context.moveTo(x, y + 10);
+        for (let point = 1; point <= 7; point++) {
+            const t = point / 7;
+            context.lineTo(x + Math.sin(point * 4 + effect.seed) * (8 + t * 7), y + 10 + tail * t);
+        }
+        context.stroke();
+        context.strokeStyle = effect.accent;
+        context.lineWidth = 2;
+        context.stroke();
+    } else if (style === 'web') {
+        context.lineWidth = 3;
+        context.beginPath();
+        context.moveTo(x, y + 10); context.lineTo(x - 25, y + tail);
+        context.moveTo(x, y + 10); context.lineTo(x + 25, y + tail);
+        context.moveTo(x - 25, y + tail); context.lineTo(x + 25, y + tail);
+        for (let strand = 1; strand < 5; strand++) {
+            const t = strand / 5;
+            context.moveTo(x - 25 * t, y + 10 + tail * t);
+            context.lineTo(x + 25 * t, y + 10 + tail * t);
+        }
+        context.stroke();
+    } else if (style === 'claw' || style === 'blade' || style === 'staff') {
+        for (let slash = -1; slash <= 1; slash++) {
+            context.beginPath();
+            context.moveTo(x + slash * 9, y + 5);
+            context.lineTo(x + slash * 23 + sway, y + tail);
+            context.stroke();
+        }
+    } else if (style === 'rune' || style === 'chaos' || style === 'magnetic') {
+        context.lineWidth = 3;
+        for (let ring = 0; ring < 3; ring++) {
+            const radius = 15 + ring * 9 + progress * 8;
+            const centerY = y + 22 + ring * tail * 0.27;
+            context.beginPath();
+            context.ellipse(x + Math.sin(progress * 7 + ring) * 6, centerY, radius, radius * 0.42, progress * 1.8 + ring, 0.25, Math.PI * 1.8);
+            context.stroke();
+        }
+    } else if (style === 'shield') {
+        context.beginPath();
+        context.ellipse(x, y + tail * 0.54, 25 + progress * 5, tail * 0.42, 0, Math.PI, Math.PI * 2);
+        context.moveTo(x, y + 10); context.lineTo(x, y + tail);
+        context.stroke();
+    } else {
+        const jets = style === 'repulsor' || style === 'binary' || style === 'solar' ? 4 : 3;
+        for (let jet = 0; jet < jets; jet++) {
+            const offset = (jet - (jets - 1) / 2) * 7;
+            context.beginPath();
+            context.moveTo(x + offset * 0.3, y + 8);
+            context.lineTo(x + offset + sway * (jet % 2 ? 0.5 : -0.5), y + tail * (0.78 + (jet % 2) * 0.12));
+            context.stroke();
+        }
+        context.strokeStyle = effect.accent;
+        context.lineWidth = 2.5;
+        context.beginPath();
+        context.moveTo(x, y + 6);
+        context.lineTo(x - sway * 0.4, y + tail * 0.82);
+        context.stroke();
+    }
+
+    context.fillStyle = effect.accent;
+    context.shadowBlur = 12;
+    for (let spark = 0; spark < 6; spark++) {
+        const t = (spark + progress * 2) / 7;
+        const spread = Math.sin(spark * 8 + effect.seed + stageClock * 0.2) * 19;
+        context.fillRect(x + spread - 2, y + 14 + tail * t, 3, 5);
+    }
+    context.strokeStyle = 'rgba(255,255,255,0.84)';
+    context.lineWidth = 2;
+    context.shadowBlur = 8;
+    context.beginPath();
+    context.moveTo(x, y + 5);
+    context.lineTo(x - sway * 0.35, y + tail * 0.78);
+    context.stroke();
+    context.restore();
+}
+
+function drawDuelKoEffect(context, effect, progress) {
+    const x = effect.x1 + (effect.x2 - effect.x1) * progress;
+    const y = effect.y1 + (effect.y2 - effect.y1) * progress;
+    const dx = effect.x2 - effect.x1, dy = effect.y2 - effect.y1;
+    const angle = Math.atan2(dy, dx);
+    const radius = 20 + progress * 40;
+    context.save();
+    context.globalAlpha *= 1 - progress * 0.52;
+    context.lineCap = 'round';
+    context.shadowBlur = 24;
+    context.shadowColor = effect.color;
+    context.strokeStyle = effect.color;
+    context.lineWidth = 9 * (1 - progress * 0.45);
+
+    if (effect.style === 'lightning') {
+        context.beginPath(); context.moveTo(effect.x1, effect.y1);
+        for (let point = 1; point <= 8; point++) {
+            const t = point / 8;
+            context.lineTo(effect.x1 + dx * t + Math.sin(point * 7 + effect.x1) * 13, effect.y1 + dy * t);
+        }
+        context.stroke();
+    } else if (effect.style === 'web') {
+        context.lineWidth = 3;
+        context.beginPath();
+        context.moveTo(effect.x1, effect.y1); context.lineTo(effect.x2, effect.y2);
+        context.moveTo(effect.x1 - 14, effect.y1 - 10); context.lineTo(effect.x2 + 14, effect.y2 + 10);
+        context.moveTo(effect.x1 + 14, effect.y1 + 10); context.lineTo(effect.x2 - 14, effect.y2 - 10);
+        context.stroke();
+    } else if (['claw', 'blade', 'staff'].includes(effect.style)) {
+        for (let slash = -1; slash <= 1; slash++) {
+            context.beginPath();
+            context.moveTo(x - Math.cos(angle) * radius + slash * 8, y - Math.sin(angle) * radius - 18);
+            context.lineTo(x + Math.cos(angle) * radius + slash * 8, y + Math.sin(angle) * radius + 18);
+            context.stroke();
+        }
+    } else if (['rune', 'chaos', 'magnetic'].includes(effect.style)) {
+        for (let ring = 0; ring < 3; ring++) {
+            context.beginPath();
+            context.ellipse(x, y, radius + ring * 10, (radius + ring * 10) * 0.55, angle + ring * 0.5, 0, Math.PI * 1.7);
+            context.stroke();
+        }
+    } else if (effect.style === 'uppercut') {
+        context.beginPath();
+        context.moveTo(x - radius, y + 24);
+        context.quadraticCurveTo(x + radius * 0.5, y - radius * 1.5, x + radius * 0.35, y - radius * 2.4);
+        context.stroke();
+        context.strokeStyle = effect.accent;
+        context.lineWidth = 3;
+        context.beginPath(); context.moveTo(x - radius * 0.55, y + 25); context.lineTo(x + radius * 0.2, y - radius * 1.5); context.stroke();
+    } else {
+        context.beginPath();
+        context.moveTo(effect.x1, effect.y1); context.lineTo(x, y); context.stroke();
+        context.strokeStyle = effect.accent;
+        context.lineWidth = 3;
+        context.beginPath(); context.moveTo(x - radius, y); context.lineTo(x + radius, y); context.stroke();
+    }
+
+    context.fillStyle = '#ffffff';
+    context.beginPath(); context.arc(x, y, 4 + (1 - progress) * 8, 0, Math.PI * 2); context.fill();
+    context.restore();
+}
+
+function drawDuelKoTrail(context, effect) {
+    context.save();
+    context.globalAlpha *= effect.life / effect.maxLife;
+    context.lineCap = 'round';
+    context.shadowBlur = 14;
+    context.shadowColor = effect.color;
+    context.strokeStyle = effect.color;
+    context.lineWidth = 7;
+    context.beginPath(); context.moveTo(effect.x1, effect.y1); context.lineTo(effect.x2, effect.y2); context.stroke();
+    context.strokeStyle = effect.accent;
+    context.lineWidth = 2;
+    context.beginPath(); context.moveTo(effect.x1, effect.y1); context.lineTo(effect.x2, effect.y2); context.stroke();
+    context.restore();
+}
+
 function loop() {
     update();
     const stageId = document.getElementById('stageSelect').value;
     const is1v1 = document.getElementById('gameMode').value === '1V1';
+    const shake = is1v1 ? screenShake : 0;
+    screenShake *= 0.82;
+    ctx.save();
+    if (shake > 0.5) {
+        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+    if (is1v1) {
+        const omega = stageId === 'OMEGA';
+        const backdrop = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        backdrop.addColorStop(0, omega ? '#071421' : '#17151a');
+        backdrop.addColorStop(0.58, omega ? '#102a3b' : '#493126');
+        backdrop.addColorStop(1, omega ? '#1c2028' : '#201c20');
+        ctx.fillStyle = backdrop;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.scale(0.9, 0.9);
+        ctx.translate(-canvas.width / 2, -canvas.height / 2);
+    }
     if (is1v1) {
         drawDuelStage(ctx, canvas.width, canvas.height, stageId);
         drawDuelItems(ctx);
@@ -1271,9 +1633,7 @@ function loop() {
         }
         else if (v.type === 'DUEL_UP') {
             const progress = 1 - v.life / v.maxLife;
-            ctx.shadowBlur = 14; ctx.shadowColor = v.color; ctx.strokeStyle = v.color; ctx.lineWidth = 5 * (1 - progress * 0.45);
-            ctx.beginPath(); ctx.moveTo(v.x, v.y + 32); ctx.lineTo(v.x + Math.sin(stageClock * 0.5) * 8, v.y - 24 - progress * 72); ctx.stroke();
-            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(v.x - 6, v.y + 22); ctx.lineTo(v.x - 4, v.y - progress * 50); ctx.stroke();
+            drawDuelUpEffect(ctx, v, progress);
         }
         else if (v.type === 'DUEL_DIVE') {
             const progress = 1 - v.life / v.maxLife;
@@ -1308,9 +1668,23 @@ function loop() {
         else if (v.type === 'DUEL_HIT') {
             const progress = 1 - v.life / v.maxLife;
             ctx.shadowBlur = 15; ctx.shadowColor = v.color; ctx.fillStyle = v.color;
-            ctx.beginPath(); ctx.arc(v.x, v.y, 5 + progress * 25, 0, Math.PI * 2); ctx.fill();
+            const radius = 4 + progress * 26;
+            ctx.beginPath(); ctx.arc(v.x, v.y, radius, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.strokeStyle = v.color; ctx.lineWidth = 2.5;
+            for (let ray = 0; ray < 8; ray++) {
+                const angle = ray * Math.PI / 4 + stageClock * 0.04;
+                ctx.beginPath();
+                ctx.moveTo(v.x + Math.cos(angle) * radius * 0.7, v.y + Math.sin(angle) * radius * 0.7);
+                ctx.lineTo(v.x + Math.cos(angle) * (radius + 12), v.y + Math.sin(angle) * (radius + 12));
+                ctx.stroke();
+            }
         }
+        else if (v.type === 'DUEL_KO') {
+            const progress = 1 - v.life / v.maxLife;
+            drawDuelKoEffect(ctx, v, progress);
+        }
+        else if (v.type === 'DUEL_KO_TRAIL') drawDuelKoTrail(ctx, v);
         else { ctx.strokeStyle = v.color; ctx.lineWidth = v.w; ctx.beginPath(); ctx.moveTo(v.x1, v.y1); ctx.lineTo(v.x2, v.y2); ctx.stroke(); }
         ctx.restore(); v.life--; if (v.life <= 0) vfx.splice(i, 1);
     }
@@ -1318,6 +1692,7 @@ function loop() {
         const fl = floaters[i]; ctx.fillStyle = fl.color; ctx.globalAlpha = fl.life / 26; ctx.font = '800 12px "Montserrat"'; ctx.textAlign = 'center';
         ctx.fillText(fl.text === 0 ? 'DODGE' : `-${fl.text}`, fl.x, fl.y); ctx.globalAlpha = 1; fl.y -= 0.7; fl.life--; if (fl.life <= 0) floaters.splice(i, 1);
     }
+    ctx.restore();
     requestAnimationFrame(loop);
 }
 loop();
